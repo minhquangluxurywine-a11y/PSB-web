@@ -1,0 +1,117 @@
+---
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPageHeader from "@components/admin/common/AdminPageHeader.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import AdminStatusBadge from "@components/admin/common/AdminStatusBadge.astro";
+import AdminShell from "@components/admin/layout/AdminShell.astro";
+import { requireRole } from "@server/auth/guards";
+import { CONTENT_ADMIN_ROLES } from "@server/auth/permissions";
+import { getAdminPublicPageList } from "@server/content/queries";
+import type { AdminPublicPageListItem } from "@server/content/content.types";
+
+export const prerender = false;
+
+const session = await requireRole(CONTENT_ADMIN_ROLES, Astro.request.headers);
+const publicPages = await getAdminPublicPageList();
+const setupCount = publicPages.filter((page) => page.status === "setup_required").length;
+
+function getLastEditorLabel(page: AdminPublicPageListItem) {
+  const name = page.updatedByName?.trim();
+  if (name) {
+    return name;
+  }
+
+  const email = page.updatedByEmail?.trim();
+  return email || "Chưa có người sửa";
+}
+---
+
+<AdminShell session={session} title="Quản lý trang" currentPath={Astro.url.pathname}>
+  <div class="space-y-6">
+    <AdminPageHeader
+      eyebrow="Page Content"
+      title="Quản lý trang"
+      description="Danh sách 6 trang công khai cố định của PSB. Chọn một trang để mở editor theo slug ổn định; nội dung công khai chưa thay đổi cho đến các story publish sau."
+      level="h1"
+    />
+
+    <AdminInlineMessage variant={setupCount > 0 ? "warning" : "info"}>
+      {
+        setupCount > 0
+          ? `${setupCount} trang chưa có bản ghi nội dung trong cơ sở dữ liệu. Danh sách vẫn dùng registry cố định để Admin và Editor không bị kẹt khi dữ liệu chưa được migrate.`
+          : "Tất cả trang cố định đã có metadata nội dung. Màn hình này chỉ hiển thị trạng thái và đường vào editor."
+      }
+    </AdminInlineMessage>
+
+    <AdminPanel as="section" labelledBy="public-page-list-title">
+      <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 id="public-page-list-title" class="text-base font-semibold text-ink-900">
+            Danh sách trang công khai
+          </h2>
+          <p class="mt-1 text-sm leading-6 text-ink-700">
+            Không tạo thêm hoặc xóa 6 trang mặc định trong MVP-1. Các trạng thái bên dưới là metadata cho workflow nội dung.
+          </p>
+        </div>
+        <AdminStatusBadge variant="neutral">
+          {publicPages.length} trang
+        </AdminStatusBadge>
+      </div>
+
+      <div class="mt-5 overflow-x-auto" data-public-page-list>
+        <table class="min-w-full divide-y divide-ink-200 text-left text-sm">
+          <thead class="text-xs uppercase tracking-wide text-ink-500">
+            <tr>
+              <th scope="col" class="py-3 pr-4 font-semibold">Trang</th>
+              <th scope="col" class="px-4 py-3 font-semibold">Route công khai</th>
+              <th scope="col" class="px-4 py-3 font-semibold">Trạng thái</th>
+              <th scope="col" class="px-4 py-3 font-semibold">Cập nhật gần nhất</th>
+              <th scope="col" class="px-4 py-3 font-semibold">Người sửa gần nhất</th>
+              <th scope="col" class="py-3 pl-4 text-right font-semibold">Editor</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-ink-100">
+            {
+              publicPages.map((page) => (
+                <tr>
+                  <td class="py-4 pr-4 align-top">
+                    <p class="font-medium text-ink-900">{page.label}</p>
+                    <p class="mt-1 text-xs text-ink-500">{page.slug}</p>
+                  </td>
+                  <td class="px-4 py-4 align-top">
+                    <a
+                      href={page.publicPath}
+                      class="focus-ring rounded-sm text-skyline-700 underline-offset-4 hover:underline"
+                    >
+                      {page.publicPath}
+                    </a>
+                  </td>
+                  <td class="px-4 py-4 align-top">
+                    <AdminStatusBadge variant={page.statusVariant}>
+                      {page.statusLabel}
+                    </AdminStatusBadge>
+                  </td>
+                  <td class="px-4 py-4 align-top text-ink-700">
+                    {page.updatedAtLabel}
+                  </td>
+                  <td class="px-4 py-4 align-top text-ink-700">
+                    {getLastEditorLabel(page)}
+                  </td>
+                  <td class="py-4 pl-4 text-right align-top">
+                    <a
+                      class="focus-ring admin-button-secondary inline-flex"
+                      href={page.editorPath}
+                      aria-label={`Mở editor ${page.label}`}
+                    >
+                      Mở editor
+                    </a>
+                  </td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+    </AdminPanel>
+  </div>
+</AdminShell>

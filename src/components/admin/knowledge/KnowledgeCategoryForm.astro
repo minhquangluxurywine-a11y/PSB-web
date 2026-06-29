@@ -1,0 +1,187 @@
+---
+import { actions } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import type {
+  KnowledgeCategoryFieldErrors,
+  KnowledgeCategoryValues,
+} from "@server/knowledge/knowledge.types";
+
+type InputErrors = Partial<Record<keyof KnowledgeCategoryValues, string[]>>;
+
+interface Props {
+  values: KnowledgeCategoryValues;
+  title: string;
+  description?: string;
+  fieldErrors?: KnowledgeCategoryFieldErrors;
+  inputErrors?: InputErrors;
+  formError?: string;
+  successMessage?: string;
+  displayOrderInputValue?: string;
+}
+
+const {
+  values,
+  title,
+  description,
+  fieldErrors = {},
+  inputErrors = {},
+  formError,
+  successMessage,
+  displayOrderInputValue,
+} = Astro.props as Props;
+
+function errorFor(field: keyof KnowledgeCategoryValues) {
+  return fieldErrors[field] ?? inputErrors[field]?.[0];
+}
+
+const formId = values.id ? `knowledge-category-${values.id}` : "knowledge-category-new";
+const visibilityOptions = [
+  { value: "visible", label: "Visible" },
+  { value: "hidden", label: "Hidden" },
+  ...(values.visibility === "archived"
+    ? [{ value: "archived", label: "Archived" } as const]
+    : []),
+] as const;
+---
+
+<form
+  method="POST"
+  action={actions.knowledge.saveKnowledgeCategory}
+  class="space-y-5"
+  novalidate
+  data-knowledge-category-form
+>
+  {values.id && <input type="hidden" name="id" value={values.id} />}
+
+  <div>
+    <h3 class="text-base font-semibold text-ink-900">{title}</h3>
+    {description && <p class="mt-1 text-sm leading-6 text-ink-700">{description}</p>}
+  </div>
+
+  {
+    successMessage && (
+      <AdminInlineMessage variant="success">
+        {successMessage}
+      </AdminInlineMessage>
+    )
+  }
+
+  {
+    formError && (
+      <AdminInlineMessage variant="danger">
+        {formError}
+      </AdminInlineMessage>
+    )
+  }
+
+  <div class="grid gap-4 lg:grid-cols-2">
+    <div>
+      <label for={`${formId}-name`} class="mb-2 block text-sm font-medium text-ink-900">
+        Ten chuyen muc
+      </label>
+      <input
+        id={`${formId}-name`}
+        class="form-field"
+        type="text"
+        name="name"
+        value={values.name}
+        aria-invalid={Boolean(errorFor("name")) ? "true" : undefined}
+        data-knowledge-category-name
+      />
+      {errorFor("name") && <p class="admin-field-message admin-field-message-error">{errorFor("name")}</p>}
+    </div>
+
+    <div>
+      <label for={`${formId}-slug`} class="mb-2 block text-sm font-medium text-ink-900">
+        Slug
+      </label>
+      <input
+        id={`${formId}-slug`}
+        class="form-field"
+        type="text"
+        name="slug"
+        value={values.slug}
+        aria-invalid={Boolean(errorFor("slug")) ? "true" : undefined}
+        data-knowledge-category-slug
+      />
+      {errorFor("slug") && <p class="admin-field-message admin-field-message-error">{errorFor("slug")}</p>}
+    </div>
+
+    <div>
+      <label for={`${formId}-visibility`} class="mb-2 block text-sm font-medium text-ink-900">
+        Visibility
+      </label>
+      <select
+        id={`${formId}-visibility`}
+        class="form-field"
+        name="visibility"
+        aria-invalid={Boolean(errorFor("visibility")) ? "true" : undefined}
+      >
+        {visibilityOptions.map((option) => (
+          <option value={option.value} selected={values.visibility === option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+      {errorFor("visibility") && <p class="admin-field-message admin-field-message-error">{errorFor("visibility")}</p>}
+    </div>
+
+    <div>
+      <label for={`${formId}-displayOrder`} class="mb-2 block text-sm font-medium text-ink-900">
+        Display order
+      </label>
+      <input
+        id={`${formId}-displayOrder`}
+        class="form-field"
+        type="number"
+        min="0"
+        step="1"
+        name="displayOrder"
+        value={displayOrderInputValue ?? values.displayOrder}
+        aria-invalid={Boolean(errorFor("displayOrder")) ? "true" : undefined}
+      />
+      {errorFor("displayOrder") && <p class="admin-field-message admin-field-message-error">{errorFor("displayOrder")}</p>}
+    </div>
+  </div>
+
+  <div class="flex flex-col gap-3 border-t border-ink-900/10 pt-5 sm:flex-row sm:items-center">
+    <button type="submit" class="focus-ring admin-button-primary">
+      Save category
+    </button>
+  </div>
+</form>
+
+<script is:inline>
+  const slugifyKnowledgeCategory = (value) =>
+    value
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/\u0111/g, "d")
+      .replace(/\u0110/g, "d")
+      .toLocaleLowerCase("vi-VN")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .replace(/-{2,}/g, "-");
+
+  for (const form of document.querySelectorAll("[data-knowledge-category-form]")) {
+    const nameInput = form.querySelector("[data-knowledge-category-name]");
+    const slugInput = form.querySelector("[data-knowledge-category-slug]");
+
+    if (!(nameInput instanceof HTMLInputElement) || !(slugInput instanceof HTMLInputElement)) {
+      continue;
+    }
+
+    let slugTouched = slugInput.value.trim().length > 0;
+
+    slugInput.addEventListener("input", () => {
+      slugTouched = slugInput.value.trim().length > 0;
+    });
+
+    nameInput.addEventListener("input", () => {
+      if (!slugTouched) {
+        slugInput.value = slugifyKnowledgeCategory(nameInput.value);
+      }
+    });
+  }
+</script>

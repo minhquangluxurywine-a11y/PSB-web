@@ -1,0 +1,110 @@
+---
+import { actions, isInputError } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPageHeader from "@components/admin/common/AdminPageHeader.astro";
+import LeadDetail from "@components/admin/leads/LeadDetail.astro";
+import AdminShell from "@components/admin/layout/AdminShell.astro";
+import { requireRole } from "@server/auth/guards";
+import { LEAD_ADMIN_ROLES } from "@server/auth/permissions";
+import type {
+  SaveLeadNoteResult,
+  UpdateLeadStatusResult,
+} from "@server/leads/leads.types";
+import { getLeadAdminDetailById } from "@server/leads/queries";
+
+export const prerender = false;
+
+const session = await requireRole(LEAD_ADMIN_ROLES, Astro.request.headers);
+const createNoteActionResult = Astro.getActionResult(actions.leads.createLeadNote);
+const updateNoteActionResult = Astro.getActionResult(actions.leads.updateLeadNote);
+const statusActionResult = Astro.getActionResult(actions.leads.updateLeadStatus);
+const createNoteInputErrors = isInputError(createNoteActionResult?.error)
+  ? createNoteActionResult.error.fields
+  : {};
+const updateNoteInputErrors = isInputError(updateNoteActionResult?.error)
+  ? updateNoteActionResult.error.fields
+  : {};
+const statusInputErrors = isInputError(statusActionResult?.error)
+  ? statusActionResult.error.fields
+  : {};
+const leadId = Astro.params.id ?? "";
+const lead = await getLeadAdminDetailById({ id: leadId });
+const createNoteActionErrorResult: SaveLeadNoteResult | undefined =
+  lead && createNoteActionResult?.error && !isInputError(createNoteActionResult.error)
+    ? {
+        success: false,
+        values: {
+          leadId: lead.id,
+          body: "",
+        },
+        formError: createNoteActionResult.error.message,
+      }
+    : undefined;
+const updateNoteActionErrorResult: SaveLeadNoteResult | undefined =
+  lead && updateNoteActionResult?.error && !isInputError(updateNoteActionResult.error)
+    ? {
+        success: false,
+        values: {
+          leadId: lead.id,
+          noteId: "",
+          body: "",
+        },
+        formError: updateNoteActionResult.error.message,
+      }
+    : undefined;
+const statusActionErrorResult: UpdateLeadStatusResult | undefined =
+  lead && statusActionResult?.error && !isInputError(statusActionResult.error)
+    ? {
+        success: false,
+        leadId: lead.id,
+        status: lead.status,
+        statusLabel: lead.statusLabel,
+        formError: statusActionResult.error.message,
+      }
+    : undefined;
+const statusUpdateResult: UpdateLeadStatusResult | undefined =
+  statusActionResult?.data ?? statusActionErrorResult;
+const createNoteResult: SaveLeadNoteResult | undefined =
+  createNoteActionResult?.data ?? createNoteActionErrorResult;
+const updateNoteResult: SaveLeadNoteResult | undefined =
+  updateNoteActionResult?.data ?? updateNoteActionErrorResult;
+const pageTitle = lead ? `Lead: ${lead.fullName || lead.phone}` : "Lead tư vấn";
+---
+
+<AdminShell session={session} title={pageTitle} currentPath="/admin/leads">
+  <div class="space-y-6">
+    <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+      <AdminPageHeader
+        eyebrow="Sales"
+        title={pageTitle}
+        description="Xem dữ liệu gốc, thông tin liên hệ và lịch sử chăm sóc của lead."
+        level="h1"
+      />
+      <a href="/admin/leads" class="focus-ring admin-button-secondary">
+        Danh sách lead
+      </a>
+    </div>
+
+    {
+      lead ? (
+        <LeadDetail
+          lead={lead}
+          currentUserId={session.user.id}
+          currentUserRole={session.user.role}
+          createNoteResult={createNoteResult}
+          createNoteInputErrors={createNoteInputErrors}
+          updateNoteResult={updateNoteResult}
+          updateNoteInputErrors={updateNoteInputErrors}
+          statusUpdateResult={statusUpdateResult}
+          statusInputErrors={statusInputErrors}
+        />
+      ) : (
+        <AdminInlineMessage variant="warning">
+          Không tìm thấy lead hoặc bạn không có quyền xem lead này.{" "}
+          <a class="font-semibold underline" href="/admin/leads">Quay lại danh sách lead</a>
+        </AdminInlineMessage>
+      )
+    }
+  </div>
+</AdminShell>

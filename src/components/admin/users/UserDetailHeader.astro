@@ -1,0 +1,51 @@
+---
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import type { UserAccountDetail } from "@server/users/users.types";
+import UserRoleBadge from "./UserRoleBadge.astro";
+import UserStatusBadge from "./UserStatusBadge.astro";
+
+interface Props {
+  account: UserAccountDetail;
+}
+
+const { account } = Astro.props;
+---
+
+<AdminPanel as="section" labelledBy="user-detail-title">
+  <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+    <div>
+      <a href="/admin/users" class="focus-ring admin-button-secondary inline-flex">
+        Quay lai danh sach
+      </a>
+      <p class="mt-4 text-sm font-semibold text-skyline-700">Chi tiet tai khoan</p>
+      <h2 id="user-detail-title" class="mt-1 text-xl font-semibold text-ink-900">
+        {account.name}
+      </h2>
+      <p class="mt-1 break-all text-sm text-ink-700">{account.email}</p>
+    </div>
+
+    <div class="flex flex-wrap gap-2">
+      <UserRoleBadge role={account.role} />
+      <UserStatusBadge status={account.status} label={account.statusLabel} />
+    </div>
+  </div>
+
+  <dl class="mt-5 grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+    <div>
+      <dt class="font-semibold text-ink-900">Tao luc</dt>
+      <dd class="mt-1 text-ink-700">{account.createdAtLabel}</dd>
+    </div>
+    <div>
+      <dt class="font-semibold text-ink-900">Cap nhat luc</dt>
+      <dd class="mt-1 text-ink-700">{account.updatedAtLabel}</dd>
+    </div>
+    <div>
+      <dt class="font-semibold text-ink-900">Email verified</dt>
+      <dd class="mt-1 text-ink-700">{account.emailVerified ? "Da xac minh" : "Chua xac minh"}</dd>
+    </div>
+    <div>
+      <dt class="font-semibold text-ink-900">Het han vo hieu hoa</dt>
+      <dd class="mt-1 text-ink-700">{account.banExpiresLabel ?? "Khong co"}</dd>
+    </div>
+  </dl>
+</AdminPanel>

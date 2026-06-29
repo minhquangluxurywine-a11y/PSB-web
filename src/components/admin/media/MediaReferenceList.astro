@@ -1,0 +1,83 @@
+---
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import type { MediaAssetListItem } from "@server/media/media.types";
+
+interface Props {
+  items: MediaAssetListItem[];
+}
+
+const { items } = Astro.props as Props;
+---
+
+<AdminPanel as="section" labelledBy="media-reference-list-title" spacious>
+  <div class="mb-5">
+    <p class="text-sm font-semibold text-skyline-700">Reference đã lưu</p>
+    <h2 id="media-reference-list-title" class="mt-1 text-lg font-semibold text-ink-900">
+      Media reference gần đây
+    </h2>
+    <p class="mt-2 max-w-3xl text-sm leading-6 text-ink-700">
+      Danh sách 25 reference mới nhất để editor nhìn lại và dùng cùng URL hoặc asset path khi cần.
+    </p>
+  </div>
+
+  {
+    items.length === 0 ? (
+      <AdminInlineMessage variant="info">
+        Chưa có media reference nào được lưu.
+      </AdminInlineMessage>
+    ) : (
+      <div class="divide-y divide-ink-900/10 rounded-md border border-ink-900/10">
+        {
+          items.map((item) => (
+            <article class="grid gap-4 p-4 md:grid-cols-[96px_1fr]">
+              <div class="flex h-24 w-24 items-center justify-center overflow-hidden rounded-md border border-ink-900/10 bg-honey-50 text-xs font-semibold uppercase text-ink-700">
+                {
+                  item.mediaKind === "image" && item.reference.startsWith("/") ? (
+                    <img
+                      src={item.reference}
+                      alt={item.altText}
+                      class="h-full w-full object-cover"
+                      loading="lazy"
+                    />
+                  ) : (
+                    <span>{item.extension.replace(".", "")}</span>
+                  )
+                }
+              </div>
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <h3 class="text-base font-semibold text-ink-900">{item.label}</h3>
+                  <span class="admin-status-badge admin-status-badge-neutral">
+                    {item.mediaKind === "document" ? "Tài liệu" : "Ảnh"}
+                  </span>
+                  <span class="admin-status-badge admin-status-badge-info">
+                    {item.extension.toUpperCase()}
+                  </span>
+                </div>
+                <a
+                  href={item.reference}
+                  class="focus-ring mt-2 block break-all rounded-sm text-sm text-skyline-700 underline-offset-4 hover:underline"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {item.reference}
+                </a>
+                {
+                  item.altText && (
+                    <p class="mt-2 text-sm leading-6 text-ink-700">
+                      Alt text: {item.altText}
+                    </p>
+                  )
+                }
+                <p class="mt-2 text-xs font-medium text-ink-600">
+                  Cập nhật: {item.updatedAtLabel}
+                </p>
+              </div>
+            </article>
+          ))
+        }
+      </div>
+    )
+  }
+</AdminPanel>

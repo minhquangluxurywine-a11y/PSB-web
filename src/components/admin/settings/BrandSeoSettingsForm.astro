@@ -1,0 +1,263 @@
+---
+import { actions } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import type {
+  BrandSeoSettingsFieldErrors,
+  BrandSeoSettingsValues,
+} from "@server/settings/settings.types";
+
+type InputErrors = Partial<Record<keyof BrandSeoSettingsValues, string[]>>;
+type FieldType = "text" | "textarea" | "url";
+
+interface FieldDefinition {
+  name: keyof BrandSeoSettingsValues;
+  label: string;
+  help: string;
+  type?: FieldType;
+  required?: boolean;
+}
+
+interface FieldSection {
+  title: string;
+  description: string;
+  fields: FieldDefinition[];
+}
+
+interface Props {
+  values: BrandSeoSettingsValues;
+  fieldErrors?: BrandSeoSettingsFieldErrors;
+  inputErrors?: InputErrors;
+  formError?: string;
+  successMessage?: string;
+}
+
+const {
+  values,
+  fieldErrors = {},
+  inputErrors = {},
+  formError,
+  successMessage,
+} = Astro.props as Props;
+
+function errorFor(field: keyof BrandSeoSettingsValues) {
+  return fieldErrors[field] ?? inputErrors[field]?.[0];
+}
+
+const sections: FieldSection[] = [
+  {
+    title: "Liên kết thương hiệu",
+    description: "Các đường dẫn mạng xã hội có thể để trống cho đến khi PSB chốt kênh chính thức.",
+    fields: [
+      {
+        name: "zaloUrl",
+        label: "URL Zalo",
+        help: "Nhập URL http hoặc https. Để trống nếu chưa có đường dẫn Zalo chính thức.",
+        type: "url",
+      },
+      {
+        name: "facebookUrl",
+        label: "URL Facebook",
+        help: "Ưu tiên URL https. Không dùng #, javascript: hoặc liên kết tạm.",
+        type: "url",
+      },
+    ],
+  },
+  {
+    title: "Tài sản nhận diện",
+    description: "Tham chiếu tới asset đã có sẵn; upload và media picker thuộc story riêng.",
+    fields: [
+      {
+        name: "logoRef",
+        label: "Tham chiếu logo",
+        help: "Cho phép URL http(s) hoặc đường dẫn bắt đầu bằng /. Định dạng: SVG, PNG, WebP, JPG, JPEG, AVIF; khuyến nghị logo ngang dưới 512 KB.",
+      },
+      {
+        name: "faviconRef",
+        label: "Tham chiếu favicon",
+        help: "Cho phép URL http(s) hoặc đường dẫn bắt đầu bằng /. Định dạng: ICO, SVG hoặc PNG; khuyến nghị 32x32 hoặc 48x48.",
+      },
+    ],
+  },
+  {
+    title: "SEO mặc định",
+    description: "Metadata nền dùng cho các trang chưa có cấu hình SEO riêng.",
+    fields: [
+      {
+        name: "defaultSeoTitle",
+        label: "Tiêu đề SEO mặc định",
+        help: "Bắt buộc, tối đa 70 ký tự.",
+        required: true,
+      },
+      {
+        name: "defaultMetaDescription",
+        label: "Mô tả meta mặc định",
+        help: "Bắt buộc, tối đa 170 ký tự.",
+        type: "textarea",
+        required: true,
+      },
+    ],
+  },
+];
+---
+
+<AdminPanel as="section" labelledBy="brand-seo-settings-title" spacious>
+  <div class="mb-6 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+    <div>
+      <p class="text-sm font-semibold text-skyline-700">Chỉ dành cho Admin</p>
+      <h2 id="brand-seo-settings-title" class="mt-1 text-lg font-semibold text-ink-900">
+        Nhận diện thương hiệu và SEO
+      </h2>
+      <p class="mt-2 max-w-3xl text-sm leading-6 text-ink-700">
+        Lưu bản nháp liên kết thương hiệu, logo/favicon và metadata mặc định trước khi publish ra website public.
+      </p>
+    </div>
+    <p
+      class="admin-status-badge admin-status-badge-warning self-start"
+      data-brand-seo-dirty-indicator
+      hidden
+    >
+      Có thay đổi chưa lưu.
+    </p>
+  </div>
+
+  {
+    successMessage && (
+      <AdminInlineMessage variant="success" class="mb-4">
+        {successMessage}
+      </AdminInlineMessage>
+    )
+  }
+
+  {
+    formError && (
+      <AdminInlineMessage variant="danger" class="mb-4">
+        {formError}
+      </AdminInlineMessage>
+    )
+  }
+
+  <form
+    method="POST"
+    action={actions.settings.updateBrandSeoSettings}
+    class="space-y-6"
+    data-brand-seo-settings-form
+    novalidate
+  >
+    {
+      sections.map((section) => (
+        <section class="border-t border-ink-900/10 pt-6 first:border-t-0 first:pt-0">
+          <div class="mb-4">
+            <h3 class="text-base font-semibold text-ink-900">{section.title}</h3>
+            <p class="mt-1 text-sm leading-6 text-ink-700">{section.description}</p>
+          </div>
+
+          <div class="grid gap-4 lg:grid-cols-2">
+            {
+              section.fields.map((field) => {
+                const error = errorFor(field.name);
+                const fieldId = `brand-seo-${field.name}`;
+                const helpId = `${fieldId}-help`;
+                const errorId = `${fieldId}-error`;
+                const describedBy = error ? `${helpId} ${errorId}` : helpId;
+                const isLongField =
+                  field.type === "textarea" ||
+                  field.name === "logoRef" ||
+                  field.name === "faviconRef";
+
+                return (
+                  <div class={isLongField ? "lg:col-span-2" : ""}>
+                    <label for={fieldId} class="mb-2 flex items-center gap-2 text-sm font-medium text-ink-900">
+                      <span>{field.label}</span>
+                      <span class={`admin-status-badge ${field.required ? "admin-status-badge-info" : "admin-status-badge-neutral"}`}>
+                        {field.required ? "Bắt buộc" : "Tùy chọn"}
+                      </span>
+                    </label>
+                    {
+                      field.type === "textarea" ? (
+                        <textarea
+                          id={fieldId}
+                          class="form-field min-h-28"
+                          name={field.name}
+                          required={field.required}
+                          aria-invalid={Boolean(error) ? "true" : undefined}
+                          aria-describedby={describedBy}
+                        >{values[field.name]}</textarea>
+                      ) : (
+                        <input
+                          id={fieldId}
+                          class="form-field"
+                          type={field.type ?? "text"}
+                          name={field.name}
+                          value={values[field.name]}
+                          required={field.required}
+                          aria-invalid={Boolean(error) ? "true" : undefined}
+                          aria-describedby={describedBy}
+                        />
+                      )
+                    }
+                    <p id={helpId} class="admin-field-help">
+                      {field.help}
+                    </p>
+                    {
+                      error && (
+                        <p id={errorId} class="admin-field-message admin-field-message-error">
+                          {error}
+                        </p>
+                      )
+                    }
+                  </div>
+                );
+              })
+            }
+          </div>
+        </section>
+      ))
+    }
+
+    <div class="flex flex-col gap-3 border-t border-ink-900/10 pt-6 sm:flex-row sm:items-center">
+      <button type="submit" class="focus-ring admin-button-primary">
+        Lưu nháp nhận diện và SEO
+      </button>
+      <p class="text-sm leading-6 text-ink-700">
+        Lưu vào bản nháp; public vẫn dùng bản đã publish gần nhất cho đến khi publish lại.
+      </p>
+    </div>
+  </form>
+
+  <script is:inline>
+    const brandSeoSettingsForm = document.querySelector("[data-brand-seo-settings-form]");
+    const brandSeoDirtyIndicator = document.querySelector("[data-brand-seo-dirty-indicator]");
+
+    if (
+      brandSeoSettingsForm instanceof HTMLFormElement &&
+      brandSeoDirtyIndicator instanceof HTMLElement
+    ) {
+      const getSnapshot = () =>
+        new URLSearchParams(new FormData(brandSeoSettingsForm)).toString();
+      const initialSnapshot = getSnapshot();
+      let isSubmitting = false;
+
+      const updateDirtyState = () => {
+        const isDirty = getSnapshot() !== initialSnapshot;
+        brandSeoDirtyIndicator.hidden = !isDirty;
+        brandSeoSettingsForm.dataset.dirty = isDirty ? "true" : "false";
+      };
+
+      brandSeoSettingsForm.addEventListener("input", updateDirtyState);
+      brandSeoSettingsForm.addEventListener("change", updateDirtyState);
+      brandSeoSettingsForm.addEventListener("submit", () => {
+        isSubmitting = true;
+      });
+      window.addEventListener("beforeunload", (event) => {
+        if (isSubmitting || brandSeoSettingsForm.dataset.dirty !== "true") {
+          return;
+        }
+
+        event.preventDefault();
+      });
+      updateDirtyState();
+    }
+  </script>
+</AdminPanel>

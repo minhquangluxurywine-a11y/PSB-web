@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "account_provider_account_unique" ON "account" USING btree ("providerId","accountId");

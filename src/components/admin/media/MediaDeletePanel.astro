@@ -1,0 +1,77 @@
+---
+import { actions } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import type {
+  DeleteMediaAssetResult,
+  MediaAssetListItem,
+} from "@server/media/media.types";
+
+interface Props {
+  item: MediaAssetListItem;
+  result?: DeleteMediaAssetResult;
+}
+
+const { item, result } = Astro.props as Props;
+const resultForItem = result?.values.id === item.id ? result : undefined;
+---
+
+<div class="border-t border-ink-900/10 pt-3" data-media-delete-panel>
+  {
+    resultForItem && !resultForItem.success && resultForItem.blockedByUsage && (
+      <AdminInlineMessage variant="warning" class="mb-3">
+        <span class="block font-semibold">Media đang được sử dụng.</span>
+        {
+          resultForItem.usageSummary?.publishedLabels.map((label) => (
+            <span class="mt-1 block">{label}</span>
+          ))
+        }
+        {
+          resultForItem.usageSummary?.draftLabels.map((label) => (
+            <span class="mt-1 block">{label}</span>
+          ))
+        }
+      </AdminInlineMessage>
+    )
+  }
+
+  {
+    resultForItem && !resultForItem.success && !resultForItem.blockedByUsage && resultForItem.formError && (
+      <AdminInlineMessage variant="danger" class="mb-3">
+        {resultForItem.formError}
+      </AdminInlineMessage>
+    )
+  }
+
+  <form
+    method="POST"
+    action={actions.media.deleteMediaAsset}
+    class="grid gap-3 md:grid-cols-[minmax(14rem,1fr)_auto]"
+    data-media-delete-form
+  >
+    <input type="hidden" name="id" value={item.id} />
+    <label class="grid gap-1 text-xs font-semibold uppercase tracking-wide text-ink-500">
+      Xác nhận xóa
+      <input
+        class="form-field text-sm normal-case"
+        type="text"
+        name="confirmation"
+        placeholder={`Nhập ${item.label} hoặc ${item.id}`}
+        aria-invalid={Boolean(resultForItem && !resultForItem.success && resultForItem.fieldErrors?.confirmation) ? "true" : undefined}
+      />
+    </label>
+    <button type="submit" class="focus-ring admin-button-danger self-end">
+      Xóa
+    </button>
+    {
+      resultForItem && !resultForItem.success && resultForItem.fieldErrors?.confirmation && (
+        <p class="admin-field-message admin-field-message-error md:col-span-2">
+          {resultForItem.fieldErrors.confirmation}
+        </p>
+      )
+    }
+    <p class="text-sm leading-6 text-ink-700 md:col-span-2">
+      Hệ thống sẽ kiểm tra published và draft usage ngay trước khi xóa.
+    </p>
+  </form>
+</div>

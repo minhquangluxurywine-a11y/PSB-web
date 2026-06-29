@@ -1,0 +1,40 @@
+---
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import type { DashboardMetric } from "@server/dashboard/dashboard.types";
+
+interface Props {
+  metric: DashboardMetric;
+}
+
+const { metric } = Astro.props;
+const cardClass =
+  "focus-ring admin-panel admin-action-card";
+const valueText = new Intl.NumberFormat("vi-VN").format(metric.value);
+const stateText = metric.value === 0 ? metric.emptyText : metric.description;
+---
+
+{
+  metric.href ? (
+    <a
+      href={metric.href}
+      class={cardClass}
+      aria-label={`${metric.label}: ${valueText}. ${stateText}`}
+    >
+      <p class="text-sm font-semibold text-ink-700">{metric.label}</p>
+      <p class="mt-3 text-3xl font-bold text-ink-900">{valueText}</p>
+      <p class="admin-status-label mt-2">{metric.statusLabel}</p>
+      <p class="mt-2 text-sm leading-6 text-ink-700">
+        {stateText}
+      </p>
+    </a>
+  ) : (
+    <AdminPanel as="article" class="h-full">
+      <p class="text-sm font-semibold text-ink-700">{metric.label}</p>
+      <p class="mt-3 text-3xl font-bold text-ink-900">{valueText}</p>
+      <p class="admin-status-label mt-2">{metric.statusLabel}</p>
+      <p class="mt-2 text-sm leading-6 text-ink-700">
+        {stateText}
+      </p>
+    </AdminPanel>
+  )
+}

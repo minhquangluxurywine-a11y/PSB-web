@@ -1,0 +1,209 @@
+---
+import { CircleCheck } from "@lucide/astro";
+import ActionLink from "@components/ActionLink.astro";
+import FaqAccordion from "@components/FaqAccordion.astro";
+import PageHero from "@components/PageHero.astro";
+import PricingTable from "@components/PricingTable.astro";
+import SampleWebsiteMedia from "@components/SampleWebsiteMedia.astro";
+import SectionHeader from "@components/SectionHeader.astro";
+import BaseLayout from "@layouts/BaseLayout.astro";
+import {
+  faqs,
+  processSteps,
+  resultGroups,
+} from "@data/content";
+import { getPublishedFixedPageContent } from "@server/content/public";
+import { getPublishedFaqsForPage } from "@server/faqs/public";
+import {
+  getPublishedComparisonTable,
+  getPublishedServicePackages,
+} from "@server/pricing/public";
+import { getPublishedSampleWebsites } from "@server/samples/public";
+
+const pageContent = await getPublishedFixedPageContent("giai-phap");
+const publishedFaqModel = await getPublishedFaqsForPage("giai-phap");
+const publishedPackageModel = await getPublishedServicePackages();
+const fullComparisonTable = await getPublishedComparisonTable("full");
+const publishedSampleModel = await getPublishedSampleWebsites();
+const publishedPackages = publishedPackageModel.packages;
+const publishedSamples = publishedSampleModel.items;
+const hero = pageContent!.seoHero;
+const section = (key: string) => pageContent!.sectionsByKey.get(key);
+const hasSection = (key: string) => pageContent!.sectionsByKey.has(key);
+const sectionField = (key: string, fieldKey: string, fallback = "") =>
+  section(key)?.fields[fieldKey]?.trim() || fallback;
+const sectionItems = (key: string) => section(key)?.items ?? [];
+const stageAudienceCards = sectionItems("stage-audience").length > 0
+  ? sectionItems("stage-audience").map((item, index) => {
+      const fallback = publishedPackages[index];
+
+      return {
+        audience: fallback?.audience || item.fields.title || item.id,
+        name: item.fields.title || fallback?.name || item.id,
+        description: item.fields.description || fallback?.description || "",
+      };
+    })
+  : publishedPackages;
+const customerResultCards = sectionItems("customer-results").length > 0
+  ? sectionItems("customer-results").map((item, index) => ({
+      title: item.fields.title || resultGroups[index]?.title || item.id,
+      items: [
+        item.fields.description ||
+          resultGroups[index]?.items.join(" · ") ||
+          "",
+      ].filter(Boolean),
+    }))
+  : resultGroups;
+const solutionSampleCards = sectionItems("sample-websites").length > 0
+  ? publishedSamples.slice(0, 3).map((sample, index) => {
+      const override = sectionItems("sample-websites")[index];
+
+      return {
+        ...sample,
+        industry: override?.fields.title || sample.industry,
+        caption: override?.fields.description || sample.caption,
+      };
+    })
+  : publishedSamples.slice(0, 3);
+const solutionProcessSteps = sectionItems("process").length > 0
+  ? sectionItems("process").map((item, index) => ({
+      title: item.fields.title || processSteps[index]?.title || item.id,
+      text: item.fields.description || processSteps[index]?.text || "",
+    }))
+  : processSteps;
+const fallbackSolutionFaqs = sectionItems("faq").length > 0
+  ? sectionItems("faq").map((item, index) => ({
+      question: item.fields.title || faqs[index]?.question || item.id,
+      answer: item.fields.description || faqs[index]?.answer || "",
+    }))
+  : faqs;
+const solutionFaqs = publishedFaqModel.source === "published"
+  ? publishedFaqModel.items
+  : fallbackSolutionFaqs;
+const comparisonHeaders = fullComparisonTable.headers;
+const comparisonTableRows = fullComparisonTable.rows;
+---
+
+<BaseLayout title={hero.seoTitle} description={hero.metaDescription}>
+  <PageHero
+    eyebrow={hero.heroEyebrow}
+    title={hero.heroTitle}
+    description={hero.heroDescription}
+    primaryHref={hero.primaryCtaHref}
+    primaryLabel={hero.primaryCtaLabel}
+    secondaryHref={hero.secondaryCtaHref}
+    secondaryLabel={hero.secondaryCtaLabel}
+    imageSrc={hero.heroMediaRef || undefined}
+    imageCaption="Placeholder: ảnh nền đẹp về hệ thống website, dashboard và thương hiệu cá nhân"
+  />
+
+  {hasSection("stage-audience") && stageAudienceCards.length > 0 && (
+  <section class="section-tight bg-white">
+    <div class="container-page">
+      <SectionHeader align="center" eyebrow="Bạn thuộc nhóm nào?" title={sectionField("stage-audience", "title", "Khách nhìn 5 giây là hiểu mình nên bắt đầu từ đâu")} />
+      <div class="mt-10 grid gap-5 md:grid-cols-2 lg:grid-cols-4">
+        {stageAudienceCards.map((item) => (
+          <article class="rounded-[8px] border border-ink-900/10 bg-honey-50 p-5">
+            <p class="text-sm font-bold text-honey-600">{item.audience}</p>
+            <h3 class="mt-2 text-2xl font-black text-ink-900">{item.name}</h3>
+            <p class="mt-4 text-sm leading-6 text-ink-500">{item.description}</p>
+            <ActionLink href="#bang-gia" variant="ghost" class="mt-5 px-0">Xem {item.name}</ActionLink>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+  )}
+
+  {hasSection("package-comparison") && comparisonHeaders.length > 0 && comparisonTableRows.length > 0 && (
+  <section id="bang-gia" class="section-band">
+    <div class="container-page">
+      <SectionHeader eyebrow="So sánh gói dịch vụ" title={sectionField("package-comparison", "title", "Nhìn nhanh chi phí, tính năng và mức đồng hành")} description="Bảng so sánh giúp khách hàng chọn gói phù hợp trước khi tư vấn chi tiết." />
+      <div class="mt-8">
+        <PricingTable headers={comparisonHeaders} rows={comparisonTableRows} showCta />
+      </div>
+    </div>
+  </section>
+  )}
+
+  {hasSection("customer-results") && (
+  <section class="section-tight bg-white">
+    <div class="container-page">
+      <SectionHeader eyebrow="Kết quả khách hàng nhận được" title={sectionField("customer-results", "title", "Không chỉ là tính năng, mà là kết quả kinh doanh rõ hơn")} />
+      <div class="mt-9 grid gap-5 md:grid-cols-2 lg:grid-cols-4">
+        {customerResultCards.map((group) => (
+          <article class="rounded-[8px] border border-ink-900/10 bg-white p-5 shadow-sm">
+            <h3 class="text-xl font-extrabold text-ink-900">{group.title}</h3>
+            <ul class="mt-5 grid gap-3">
+              {group.items.map((item) => (
+                <li class="flex gap-2 text-sm font-semibold leading-6 text-ink-700"><CircleCheck class="mt-0.5 shrink-0 text-mint-600" size={17} />{item}</li>
+              ))}
+            </ul>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+  )}
+
+  {hasSection("sample-websites") && solutionSampleCards.length > 0 && (
+  <section class="section-tight">
+    <div class="container-page grid gap-10 lg:grid-cols-[0.8fr_1.2fr]">
+      <SectionHeader eyebrow="Website mẫu" title={sectionField("sample-websites", "title", "Ba ngành khách hàng thường muốn xem trước")} description="Mẫu giúp khách hàng hình dung rõ website của mình có thể trông như thế nào." />
+      <div class="grid gap-4 md:grid-cols-3">
+        {solutionSampleCards.map((item) => (
+          <article class="rounded-[8px] border border-ink-900/10 bg-white p-4 shadow-sm">
+            <SampleWebsiteMedia
+              src={item.thumbnailRef || item.desktopImageRef}
+              alt={item.name}
+              caption={item.caption}
+              class="min-h-[14rem]"
+            />
+            <h3 class="mt-4 font-extrabold text-ink-900">{item.industry}</h3>
+            <ActionLink href="/website-mau" variant="ghost" class="mt-2 px-0">Xem Demo</ActionLink>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+  )}
+
+  {hasSection("process") && (
+  <section class="section-tight bg-white">
+    <div class="container-page">
+      <SectionHeader align="center" eyebrow="Quy trình làm việc" title={sectionField("process", "title", "Chỉ 5 bước từ tư vấn đến bàn giao")} />
+      <div class="mt-10 grid gap-4 md:grid-cols-5">
+        {solutionProcessSteps.map((step, index) => (
+          <article class="rounded-[8px] border border-ink-900/10 bg-honey-50 p-5 text-center">
+            <span class="mx-auto mb-4 grid size-11 place-items-center rounded-full bg-white text-sm font-black text-ink-900">{index + 1}</span>
+            <h3 class="font-extrabold text-ink-900">{step.title}</h3>
+            <p class="mt-2 text-sm leading-6 text-ink-500">{step.text}</p>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+  )}
+
+  {hasSection("faq") && solutionFaqs.length > 0 && (
+  <section class="section-tight">
+    <div class="container-page grid gap-8 lg:grid-cols-[0.85fr_1.15fr]">
+      <SectionHeader eyebrow="FAQ" title={sectionField("faq", "title", "Câu hỏi thường gặp khi chọn gói dịch vụ")} />
+      <FaqAccordion items={solutionFaqs} />
+    </div>
+  </section>
+  )}
+
+  {hasSection("final-cta") && (
+  <section class="section-band bg-ink-900 text-white">
+    <div class="container-page text-center">
+      <h2 class="mx-auto max-w-3xl text-balance text-3xl font-black leading-tight md:text-5xl">{sectionField("final-cta", "title", "Chọn đúng hệ thống để phát triển thương hiệu cá nhân")}</h2>
+      <div class="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+        <ActionLink href={sectionField("final-cta", "primaryCtaHref", "/lien-he")} variant="secondary">{sectionField("final-cta", "primaryCtaLabel", "Đăng ký tư vấn miễn phí")}</ActionLink>
+        <ActionLink href="/lien-he" variant="outline" class="border-white/20 bg-white/8 text-white hover:bg-white/15">Nhận bảng giá chi tiết</ActionLink>
+      </div>
+    </div>
+  </section>
+  )}
+</BaseLayout>
+

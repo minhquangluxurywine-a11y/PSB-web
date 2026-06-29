@@ -1,0 +1,182 @@
+---
+import { actions, isInputError } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPageHeader from "@components/admin/common/AdminPageHeader.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import AdminStatusBadge from "@components/admin/common/AdminStatusBadge.astro";
+import FaqForm from "@components/admin/faqs/FaqForm.astro";
+import FaqList from "@components/admin/faqs/FaqList.astro";
+import AdminShell from "@components/admin/layout/AdminShell.astro";
+import { requireRole } from "@server/auth/guards";
+import { CONTENT_ADMIN_ROLES } from "@server/auth/permissions";
+import type {
+  FaqDraftFormValues,
+  FaqDraftValues,
+  FaqPageSlug,
+} from "@server/faqs/faqs.types";
+import {
+  getDefaultFaqValues,
+  getFaqAdminList,
+} from "@server/faqs/queries";
+import { isFaqPageSlug, isFaqVisibility } from "@server/faqs/schemas";
+
+export const prerender = false;
+
+function formString(formData: FormData, field: string) {
+  return formData.has(field) ? String(formData.get(field)) : "";
+}
+
+function formPageSlugs(formData: FormData): FaqPageSlug[] {
+  return formData
+    .getAll("pageSlugs")
+    .map((value) => String(value))
+    .filter(isFaqPageSlug);
+}
+
+function getSubmittedFaqValues(formData: FormData): FaqDraftFormValues | null {
+  if (formString(formData, "_faqsAction") !== "save-draft") {
+    return null;
+  }
+
+  const id = formString(formData, "id").trim() || undefined;
+  const visibility = formString(formData, "visibility");
+
+  return {
+    id,
+    question: formString(formData, "question"),
+    answer: formString(formData, "answer"),
+    visibility: isFaqVisibility(visibility) ? visibility : "draft",
+    displayOrder: formString(formData, "displayOrder"),
+    pageSlugs: formPageSlugs(formData),
+  };
+}
+
+interface FaqFormResult {
+  success: boolean;
+  values: FaqDraftFormValues;
+  fieldErrors?: Partial<Record<keyof FaqDraftValues, string>>;
+  formError?: string;
+  retryable?: boolean;
+  message?: string;
+}
+
+const session = await requireRole(CONTENT_ADMIN_ROLES, Astro.request.headers);
+const submittedFormData =
+  Astro.request.method === "POST" ? await Astro.request.clone().formData() : null;
+const submittedValues = submittedFormData
+  ? getSubmittedFaqValues(submittedFormData)
+  : null;
+const saveActionResult = Astro.getActionResult(actions.faqs.saveFaqDraft);
+const publishActionResult = Astro.getActionResult(actions.faqs.publishFaq);
+const hideActionResult = Astro.getActionResult(actions.faqs.hideFaq);
+const saveInputErrors = isInputError(saveActionResult?.error)
+  ? saveActionResult.error.fields
+  : {};
+const saveData = saveActionResult?.data;
+const publishData = publishActionResult?.data;
+const hideData = hideActionResult?.data;
+const faqItems = await getFaqAdminList();
+const visibleCount = faqItems.filter((item) => item.visibility === "visible").length;
+const hiddenCount = faqItems.filter((item) => item.visibility === "hidden").length;
+const archivedCount = faqItems.filter((item) => item.visibility === "archived").length;
+const saveDataForForm: FaqFormResult | undefined = saveData
+  ? {
+      success: saveData.success,
+      values: saveData.values,
+      fieldErrors: saveData.fieldErrors,
+      formError: saveData.formError,
+      retryable: saveData.retryable,
+      message: saveData.message,
+    }
+  : undefined;
+const inputErrorResult: FaqFormResult | undefined =
+  submittedValues && isInputError(saveActionResult?.error)
+    ? {
+        success: false,
+        values: submittedValues,
+        formError: "Check the highlighted FAQ fields.",
+      }
+    : undefined;
+const effectiveSaveResult = saveDataForForm ?? inputErrorResult;
+const saveResultTargetsAnyExisting = Boolean(
+  effectiveSaveResult?.values.id &&
+    faqItems.some((item) => item.id === effectiveSaveResult.values.id),
+);
+const newFaqResult =
+  effectiveSaveResult && !saveResultTargetsAnyExisting
+    ? effectiveSaveResult
+    : undefined;
+const newFaqValues = newFaqResult ? newFaqResult.values : getDefaultFaqValues();
+const listSaveResult =
+  effectiveSaveResult && saveResultTargetsAnyExisting
+    ? effectiveSaveResult
+    : undefined;
+const saveFormError =
+  saveActionResult?.error && !isInputError(saveActionResult.error)
+    ? "Cannot save FAQ right now."
+    : undefined;
+const publishFormError =
+  publishActionResult?.error ? "Cannot publish FAQ right now." : undefined;
+const hideFormError =
+  hideActionResult?.error ? "Cannot hide FAQ right now." : undefined;
+---
+
+<AdminShell session={session} title="FAQ" currentPath={Astro.url.pathname}>
+  <div class="space-y-6">
+    <AdminPageHeader
+      eyebrow="MVP-2"
+      title="FAQ"
+      description="Manage reusable questions, page placements and public FAQ visibility."
+      level="h1"
+    />
+
+    <AdminPanel as="section" labelledBy="faq-summary-title">
+      <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <div>
+          <h2 id="faq-summary-title" class="text-base font-semibold text-ink-900">
+            FAQ workflow
+          </h2>
+          <p class="mt-1 text-sm leading-6 text-ink-700">
+            Save validates the required content. Publish writes a public snapshot per selected page; hide removes the FAQ from public sections without deleting the draft.
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <AdminStatusBadge variant="success">{visibleCount} visible</AdminStatusBadge>
+          <AdminStatusBadge variant="warning">{hiddenCount} hidden</AdminStatusBadge>
+          <AdminStatusBadge variant="neutral">{archivedCount} archived</AdminStatusBadge>
+        </div>
+      </div>
+    </AdminPanel>
+
+    {
+      saveFormError && (
+        <AdminInlineMessage variant="danger">
+          {saveFormError}
+        </AdminInlineMessage>
+      )
+    }
+
+    <AdminPanel as="section" labelledBy="faq-create-title" spacious>
+      <FaqForm
+        values={newFaqValues}
+        title="Create FAQ draft"
+        description="New FAQs stay private until publish creates the public snapshot."
+        fieldErrors={newFaqResult && !newFaqResult.success ? newFaqResult.fieldErrors : {}}
+        inputErrors={newFaqResult ? saveInputErrors : {}}
+        formError={newFaqResult && !newFaqResult.success ? newFaqResult.formError : undefined}
+        successMessage={newFaqResult?.success ? newFaqResult.message : undefined}
+      />
+    </AdminPanel>
+
+    <FaqList
+      faqs={faqItems}
+      saveResult={listSaveResult}
+      saveInputErrors={saveInputErrors}
+      publishResult={publishData}
+      publishFormError={publishFormError}
+      hideResult={hideData}
+      hideFormError={hideFormError}
+    />
+  </div>
+</AdminShell>

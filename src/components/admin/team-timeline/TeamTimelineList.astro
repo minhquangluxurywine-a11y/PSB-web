@@ -1,0 +1,305 @@
+---
+import AdminEmptyState from "@components/admin/common/AdminEmptyState.astro";
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import AdminStatusBadge from "@components/admin/common/AdminStatusBadge.astro";
+import type {
+  PublishTeamMemberResult,
+  PublishTimelineMilestoneResult,
+  SaveTeamMemberDraftResult,
+  SaveTimelineMilestoneDraftResult,
+  TeamMemberDraftFormValues,
+  TeamMemberFieldErrors,
+  TeamMemberListItem,
+  TeamMemberVisibilityResult,
+  TimelineMilestoneDraftFormValues,
+  TimelineMilestoneFieldErrors,
+  TimelineMilestoneListItem,
+  TimelineMilestoneVisibilityResult,
+} from "@server/team-timeline/team-timeline.types";
+import type { MediaAssetListItem } from "@server/media/media.types";
+import TeamMemberForm from "./TeamMemberForm.astro";
+import TeamTimelinePublishPanel from "./TeamTimelinePublishPanel.astro";
+import TimelineMilestoneForm from "./TimelineMilestoneForm.astro";
+
+type InputErrors = Partial<Record<string, string[]>>;
+
+interface TeamSaveFormResult {
+  success: boolean;
+  values: TeamMemberDraftFormValues;
+  fieldErrors?: TeamMemberFieldErrors;
+  formError?: string;
+  retryable?: boolean;
+  message?: string;
+}
+
+interface TimelineSaveFormResult {
+  success: boolean;
+  values: TimelineMilestoneDraftFormValues;
+  fieldErrors?: TimelineMilestoneFieldErrors;
+  formError?: string;
+  retryable?: boolean;
+  message?: string;
+}
+
+interface Props {
+  teamMembers: TeamMemberListItem[];
+  timelineMilestones: TimelineMilestoneListItem[];
+  teamSaveResult?: TeamSaveFormResult | SaveTeamMemberDraftResult;
+  timelineSaveResult?: TimelineSaveFormResult | SaveTimelineMilestoneDraftResult;
+  teamSaveInputErrors?: InputErrors;
+  timelineSaveInputErrors?: InputErrors;
+  teamPublishResult?: PublishTeamMemberResult;
+  timelinePublishResult?: PublishTimelineMilestoneResult;
+  teamVisibilityResult?: TeamMemberVisibilityResult;
+  timelineVisibilityResult?: TimelineMilestoneVisibilityResult;
+  teamPublishFormError?: string;
+  timelinePublishFormError?: string;
+  teamVisibilityFormError?: string;
+  timelineVisibilityFormError?: string;
+  mediaPickerItems?: MediaAssetListItem[];
+}
+
+const {
+  teamMembers,
+  timelineMilestones,
+  teamSaveResult,
+  timelineSaveResult,
+  teamSaveInputErrors = {},
+  timelineSaveInputErrors = {},
+  teamPublishResult,
+  timelinePublishResult,
+  teamVisibilityResult,
+  timelineVisibilityResult,
+  teamPublishFormError,
+  timelinePublishFormError,
+  teamVisibilityFormError,
+  timelineVisibilityFormError,
+  mediaPickerItems = [],
+} = Astro.props as Props;
+
+function teamSaveResultFor(item: TeamMemberListItem) {
+  return teamSaveResult?.values.id === item.id ? teamSaveResult : undefined;
+}
+
+function timelineSaveResultFor(item: TimelineMilestoneListItem) {
+  return timelineSaveResult?.values.id === item.id ? timelineSaveResult : undefined;
+}
+
+function teamPublishResultFor(item: TeamMemberListItem) {
+  return teamPublishResult?.draft.id === item.id ? teamPublishResult : undefined;
+}
+
+function timelinePublishResultFor(item: TimelineMilestoneListItem) {
+  return timelinePublishResult?.draft.id === item.id
+    ? timelinePublishResult
+    : undefined;
+}
+
+function teamVisibilityResultFor(item: TeamMemberListItem) {
+  return teamVisibilityResult?.values?.id === item.id
+    ? teamVisibilityResult
+    : undefined;
+}
+
+function timelineVisibilityResultFor(item: TimelineMilestoneListItem) {
+  return timelineVisibilityResult?.values?.id === item.id
+    ? timelineVisibilityResult
+    : undefined;
+}
+---
+
+<div class="grid gap-6">
+  <AdminPanel as="section" labelledBy="team-member-list-title" spacious>
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <div>
+        <h2 id="team-member-list-title" class="text-base font-semibold text-ink-900">
+          Team members
+        </h2>
+        <p class="mt-1 text-sm leading-6 text-ink-700">
+          Manage people, expertise, image references and public ordering for the About page.
+        </p>
+      </div>
+      <AdminStatusBadge variant="neutral">
+        {teamMembers.length} team members
+      </AdminStatusBadge>
+    </div>
+
+    {
+      teamMembers.length === 0 ? (
+        <AdminEmptyState class="mt-5">
+          No team members yet. Create the first draft above; public About keeps using fallback content until a published snapshot exists.
+        </AdminEmptyState>
+      ) : (
+        <div class="mt-6 grid gap-6">
+          {teamMembers.map((item) => {
+            const itemSaveResult = teamSaveResultFor(item);
+            const itemPublishResult = teamPublishResultFor(item);
+            const itemVisibilityResult = teamVisibilityResultFor(item);
+            const values = itemSaveResult && !itemSaveResult.success
+              ? itemSaveResult.values
+              : item;
+            const fieldErrors: TeamMemberFieldErrors =
+              itemSaveResult && !itemSaveResult.success
+                ? itemSaveResult.fieldErrors ?? {}
+                : itemPublishResult && !itemPublishResult.success
+                  ? itemPublishResult.fieldErrors ?? {}
+                  : {};
+
+            return (
+              <article class="rounded-[8px] border border-ink-900/10 bg-white p-5">
+                <div class="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div>
+                    <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">
+                      {item.id}
+                    </p>
+                    <h3 class="mt-1 text-xl font-semibold text-ink-900">
+                      {item.name || "Untitled team member"}
+                    </h3>
+                    <p class="mt-1 text-sm leading-6 text-ink-700">
+                      {item.roleTitle || "No role/title"} · {item.expertiseSummary}
+                    </p>
+                  </div>
+                  <div class="flex flex-wrap gap-2">
+                    <AdminStatusBadge variant={item.statusVariant}>
+                      {item.statusLabel}
+                    </AdminStatusBadge>
+                    <AdminStatusBadge variant={item.lifecycleVariant}>
+                      {item.lifecycleLabel}
+                    </AdminStatusBadge>
+                  </div>
+                </div>
+
+                <div class="grid gap-5 xl:grid-cols-[minmax(0,1fr)_27rem]">
+                  <TeamMemberForm
+                    values={values}
+                    title="Draft details"
+                    description="Changes stay in admin until this team member is published."
+                    fieldErrors={fieldErrors}
+                    inputErrors={itemSaveResult ? teamSaveInputErrors : {}}
+                    formError={itemSaveResult && !itemSaveResult.success ? itemSaveResult.formError : undefined}
+                    successMessage={itemSaveResult?.success ? itemSaveResult.message : undefined}
+                    mediaPickerItems={mediaPickerItems}
+                  />
+                  <TeamTimelinePublishPanel
+                    entity="team"
+                    item={item}
+                    publishResult={itemPublishResult}
+                    visibilityResult={itemVisibilityResult}
+                    formError={
+                      itemPublishResult && !itemPublishResult.success
+                        ? itemPublishResult.formError ?? teamPublishFormError
+                        : itemVisibilityResult && !itemVisibilityResult.success
+                          ? itemVisibilityResult.formError ?? teamVisibilityFormError
+                          : undefined
+                    }
+                  />
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )
+    }
+  </AdminPanel>
+
+  <AdminPanel as="section" labelledBy="timeline-milestone-list-title" spacious>
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <div>
+        <h2 id="timeline-milestone-list-title" class="text-base font-semibold text-ink-900">
+          Timeline milestones
+        </h2>
+        <p class="mt-1 text-sm leading-6 text-ink-700">
+          Manage year/date labels, milestone text, visibility and deterministic public ordering.
+        </p>
+      </div>
+      <AdminStatusBadge variant="neutral">
+        {timelineMilestones.length} milestones
+      </AdminStatusBadge>
+    </div>
+
+    {
+      timelineMilestones.length === 0 ? (
+        <AdminEmptyState class="mt-5">
+          No timeline milestones yet. Create the first draft above; public About keeps using fallback content until a published snapshot exists.
+        </AdminEmptyState>
+      ) : (
+        <div class="mt-6 grid gap-6">
+          {timelineMilestones.map((item) => {
+            const itemSaveResult = timelineSaveResultFor(item);
+            const itemPublishResult = timelinePublishResultFor(item);
+            const itemVisibilityResult = timelineVisibilityResultFor(item);
+            const values = itemSaveResult && !itemSaveResult.success
+              ? itemSaveResult.values
+              : item;
+            const fieldErrors: TimelineMilestoneFieldErrors =
+              itemSaveResult && !itemSaveResult.success
+                ? itemSaveResult.fieldErrors ?? {}
+                : itemPublishResult && !itemPublishResult.success
+                  ? itemPublishResult.fieldErrors ?? {}
+                  : {};
+
+            return (
+              <article class="rounded-[8px] border border-ink-900/10 bg-white p-5">
+                <div class="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div>
+                    <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">
+                      {item.id}
+                    </p>
+                    <h3 class="mt-1 text-xl font-semibold text-ink-900">
+                      {item.periodLabel || "No year/date"} · {item.title || "Untitled milestone"}
+                    </h3>
+                    <p class="mt-1 text-sm leading-6 text-ink-700">
+                      {item.description || "No description"}
+                    </p>
+                  </div>
+                  <div class="flex flex-wrap gap-2">
+                    <AdminStatusBadge variant={item.statusVariant}>
+                      {item.statusLabel}
+                    </AdminStatusBadge>
+                    <AdminStatusBadge variant={item.lifecycleVariant}>
+                      {item.lifecycleLabel}
+                    </AdminStatusBadge>
+                  </div>
+                </div>
+
+                <div class="grid gap-5 xl:grid-cols-[minmax(0,1fr)_27rem]">
+                  <TimelineMilestoneForm
+                    values={values}
+                    title="Draft details"
+                    description="Changes stay in admin until this timeline milestone is published."
+                    fieldErrors={fieldErrors}
+                    inputErrors={itemSaveResult ? timelineSaveInputErrors : {}}
+                    formError={itemSaveResult && !itemSaveResult.success ? itemSaveResult.formError : undefined}
+                    successMessage={itemSaveResult?.success ? itemSaveResult.message : undefined}
+                  />
+                  <TeamTimelinePublishPanel
+                    entity="timeline"
+                    item={item}
+                    publishResult={itemPublishResult}
+                    visibilityResult={itemVisibilityResult}
+                    formError={
+                      itemPublishResult && !itemPublishResult.success
+                        ? itemPublishResult.formError ?? timelinePublishFormError
+                        : itemVisibilityResult && !itemVisibilityResult.success
+                          ? itemVisibilityResult.formError ?? timelineVisibilityFormError
+                          : undefined
+                    }
+                  />
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )
+    }
+
+    {
+      (teamPublishFormError || teamVisibilityFormError || timelinePublishFormError || timelineVisibilityFormError) && (
+        <AdminInlineMessage variant="danger" class="mt-5">
+          {teamPublishFormError ?? teamVisibilityFormError ?? timelinePublishFormError ?? timelineVisibilityFormError}
+        </AdminInlineMessage>
+      )
+    }
+  </AdminPanel>
+</div>

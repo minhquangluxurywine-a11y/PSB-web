@@ -1,0 +1,175 @@
+---
+import AdminEmptyState from "@components/admin/common/AdminEmptyState.astro";
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import AdminStatusBadge from "@components/admin/common/AdminStatusBadge.astro";
+import type {
+  FreeResourceFieldErrors,
+  FreeResourceListItem,
+  HideFreeResourceResult,
+  PublishFreeResourceResult,
+  SaveFreeResourceDraftResult,
+} from "@server/free-resources/free-resources.types";
+import FreeResourceForm from "./FreeResourceForm.astro";
+import FreeResourcePublishPanel from "./FreeResourcePublishPanel.astro";
+
+type InputErrors = Partial<Record<string, string[]>>;
+
+interface Props {
+  resources: FreeResourceListItem[];
+  saveResult?: SaveFreeResourceDraftResult;
+  saveInputErrors?: InputErrors;
+  publishResult?: PublishFreeResourceResult;
+  publishFormError?: string;
+  hideResult?: HideFreeResourceResult;
+  hideFormError?: string;
+}
+
+const {
+  resources,
+  saveResult,
+  saveInputErrors = {},
+  publishResult,
+  publishFormError,
+  hideResult,
+  hideFormError,
+} = Astro.props as Props;
+
+const globalActionError =
+  (!publishResult && publishFormError) || (!hideResult && hideFormError);
+const publishResultHasVisibleItem = Boolean(
+  publishResult?.draft.id &&
+    resources.some((item) => item.id === publishResult.draft.id),
+);
+const hideResultHasVisibleItem = Boolean(
+  hideResult?.values?.id &&
+    resources.some((item) => item.id === hideResult.values?.id),
+);
+const globalActionFeedback = publishResult && !publishResultHasVisibleItem
+  ? {
+      variant: publishResult.success ? ("success" as const) : ("danger" as const),
+      message: publishResult.message ?? publishResult.formError ?? publishFormError,
+    }
+  : hideResult && !hideResultHasVisibleItem
+    ? {
+        variant: hideResult.success ? ("success" as const) : ("danger" as const),
+        message: hideResult.message ?? hideResult.formError ?? hideFormError,
+      }
+    : globalActionError
+      ? {
+          variant: "danger" as const,
+          message: globalActionError,
+        }
+      : undefined;
+
+function saveResultFor(item: FreeResourceListItem) {
+  return saveResult?.values.id === item.id ? saveResult : undefined;
+}
+
+function publishResultFor(item: FreeResourceListItem) {
+  return publishResult?.draft.id === item.id ? publishResult : undefined;
+}
+
+function hideResultFor(item: FreeResourceListItem) {
+  return hideResult?.values?.id === item.id ? hideResult : undefined;
+}
+---
+
+<AdminPanel as="section" labelledBy="free-resource-list-title" spacious>
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <div>
+      <h2 id="free-resource-list-title" class="text-base font-semibold text-ink-900">
+        Free resources
+      </h2>
+      <p class="mt-1 text-sm leading-6 text-ink-700">
+        Edit draft content, attach a PDF reference and publish the public resource snapshot.
+      </p>
+    </div>
+    <AdminStatusBadge variant="neutral">
+      {resources.length} resources
+    </AdminStatusBadge>
+  </div>
+
+  {
+    globalActionFeedback?.message && (
+      <AdminInlineMessage variant={globalActionFeedback.variant} class="mt-4">
+        {globalActionFeedback.message}
+      </AdminInlineMessage>
+    )
+  }
+
+  {
+    resources.length === 0 ? (
+      <AdminEmptyState>
+        No free resources yet. Create the first draft above; drafts stay private until publish.
+      </AdminEmptyState>
+    ) : (
+      <div class="mt-6 grid gap-6">
+        {resources.map((item) => {
+          const itemSaveResult = saveResultFor(item);
+          const itemPublishResult = publishResultFor(item);
+          const itemHideResult = hideResultFor(item);
+          const values = itemSaveResult && !itemSaveResult.success
+            ? itemSaveResult.values
+            : item;
+          const fieldErrors: FreeResourceFieldErrors =
+            itemSaveResult && !itemSaveResult.success
+              ? itemSaveResult.fieldErrors ?? {}
+              : itemPublishResult && !itemPublishResult.success
+                ? itemPublishResult.fieldErrors ?? {}
+                : {};
+
+          return (
+            <article class="rounded-[8px] border border-ink-900/10 bg-white p-5">
+              <div class="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">
+                    {item.id}
+                  </p>
+                  <h3 class="mt-1 text-xl font-semibold text-ink-900">
+                    {item.name || "Untitled resource"}
+                  </h3>
+                  <p class="mt-1 text-sm leading-6 text-ink-700">
+                    {item.description || "No description"}
+                  </p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  <AdminStatusBadge variant={item.statusVariant}>
+                    {item.statusLabel}
+                  </AdminStatusBadge>
+                  <AdminStatusBadge variant={item.lifecycleVariant}>
+                    {item.lifecycleLabel}
+                  </AdminStatusBadge>
+                </div>
+              </div>
+
+              <div class="grid gap-5 xl:grid-cols-[minmax(0,1fr)_27rem]">
+                <FreeResourceForm
+                  values={values}
+                  title="Draft details"
+                  description="Changes stay in admin until this resource is published."
+                  fieldErrors={fieldErrors}
+                  inputErrors={itemSaveResult ? saveInputErrors : {}}
+                  formError={itemSaveResult && !itemSaveResult.success ? itemSaveResult.formError : undefined}
+                  successMessage={itemSaveResult?.success ? itemSaveResult.message : undefined}
+                />
+                <FreeResourcePublishPanel
+                  item={item}
+                  publishResult={itemPublishResult}
+                  hideResult={itemHideResult}
+                  formError={
+                    itemPublishResult && !itemPublishResult.success
+                      ? itemPublishResult.formError ?? publishFormError
+                      : itemHideResult && !itemHideResult.success
+                        ? itemHideResult.formError ?? hideFormError
+                        : undefined
+                  }
+                />
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    )
+  }
+</AdminPanel>

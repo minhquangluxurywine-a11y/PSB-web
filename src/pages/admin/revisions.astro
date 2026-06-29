@@ -1,0 +1,555 @@
+---
+import { actions, isInputError } from "astro:actions";
+
+import AdminEmptyState from "@components/admin/common/AdminEmptyState.astro";
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPageHeader from "@components/admin/common/AdminPageHeader.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import AdminStatusBadge from "@components/admin/common/AdminStatusBadge.astro";
+import AdminShell from "@components/admin/layout/AdminShell.astro";
+import { requireRole } from "@server/auth/guards";
+import { CONTENT_ADMIN_ROLES } from "@server/auth/permissions";
+import {
+  getRevisionDetail,
+  getRevisionList,
+  isRevisionEntityType,
+} from "@server/revisions/queries";
+import { createRevisionDiff } from "@server/revisions/diff";
+import { getRevisionRestoreEligibility } from "@server/revisions/restore";
+import type {
+  RevisionChangeType,
+  RevisionDiffItem,
+  RevisionEntityType,
+  RevisionRestoreResult,
+  RevisionSnapshot,
+} from "@server/revisions/revisions.types";
+
+export const prerender = false;
+
+const entityTypeLabels: Record<RevisionEntityType, string> = {
+  global_settings: "Cài đặt global",
+  page_content: "Nội dung trang",
+  service_package: "Gói dịch vụ",
+  comparison_table: "Bảng so sánh",
+  sample_website: "Website mẫu",
+  knowledge_article: "Bài kiến thức",
+  faq: "FAQ",
+  free_resource: "Tài liệu miễn phí",
+  media_asset: "Media asset",
+  team_member: "Team member",
+  timeline_milestone: "Timeline milestone",
+};
+
+const changeTypeLabels: Record<RevisionChangeType, string> = {
+  created: "Tạo mới",
+  updated: "Cập nhật",
+  draft_saved: "Lưu nháp",
+  published: "Publish",
+  unhidden: "Hien lai",
+  hidden: "Ẩn",
+  archived: "Lưu trữ",
+  restored: "Khôi phục",
+};
+
+const entityOptions: Array<{ value: RevisionEntityType | "all"; label: string }> = [
+  { value: "all", label: "Tất cả loại nội dung" },
+  { value: "global_settings", label: entityTypeLabels.global_settings },
+  { value: "page_content", label: entityTypeLabels.page_content },
+  { value: "service_package", label: entityTypeLabels.service_package },
+  { value: "comparison_table", label: entityTypeLabels.comparison_table },
+  { value: "sample_website", label: entityTypeLabels.sample_website },
+  { value: "knowledge_article", label: entityTypeLabels.knowledge_article },
+  { value: "faq", label: entityTypeLabels.faq },
+  { value: "free_resource", label: entityTypeLabels.free_resource },
+  { value: "media_asset", label: entityTypeLabels.media_asset },
+  { value: "team_member", label: entityTypeLabels.team_member },
+  { value: "timeline_milestone", label: entityTypeLabels.timeline_milestone },
+];
+
+function getSelectedEntityType(value: string | null): RevisionEntityType | "all" {
+  if (!value || value === "all") {
+    return "all";
+  }
+
+  return isRevisionEntityType(value) ? value : "all";
+}
+
+function getAuthorLabel({
+  createdByName,
+  createdByEmail,
+}: {
+  createdByName: string | null;
+  createdByEmail: string | null;
+}) {
+  return createdByName ?? createdByEmail ?? "Người dùng đã gỡ liên kết";
+}
+
+function getSnapshotText(snapshot: RevisionSnapshot) {
+  return JSON.stringify(snapshot ?? null, null, 2);
+}
+
+function getDiffStatusLabel(status: RevisionDiffItem["status"]) {
+  if (status === "added") {
+    return "Thêm";
+  }
+
+  if (status === "removed") {
+    return "Gỡ";
+  }
+
+  if (status === "unchanged") {
+    return "Không đổi";
+  }
+
+  return "Thay đổi";
+}
+
+function getRestoreFieldError({
+  data,
+  inputErrors,
+  field,
+}: {
+  data?: RevisionRestoreResult;
+  inputErrors: Record<string, string[] | undefined>;
+  field: keyof RevisionRestoreResult["values"];
+}) {
+  return data && !data.success
+    ? data.fieldErrors?.[field]
+    : inputErrors[field]?.[0];
+}
+
+const session = await requireRole(CONTENT_ADMIN_ROLES, Astro.request.headers);
+const restoreActionResult = Astro.getActionResult(actions.revisions.restoreRevision);
+const restoreData = restoreActionResult?.data as RevisionRestoreResult | undefined;
+const restoreInputErrors = isInputError(restoreActionResult?.error)
+  ? restoreActionResult.error.fields
+  : {};
+const selectedEntityType = getSelectedEntityType(
+  Astro.url.searchParams.get("entityType"),
+);
+const detailId = Astro.url.searchParams.get("id");
+const revisions = await getRevisionList({
+  role: session.user.role,
+  entityType: selectedEntityType,
+});
+const selectedRevision = detailId
+  ? await getRevisionDetail({
+      role: session.user.role,
+      id: detailId,
+    })
+  : null;
+const detailMissing = Boolean(detailId && !selectedRevision);
+const hasEntityFilter = selectedEntityType !== "all";
+const selectedRevisionDiff = selectedRevision
+  ? createRevisionDiff(
+      selectedRevision.previousSnapshot,
+      selectedRevision.newSnapshot,
+    )
+  : [];
+const restoreEligibility =
+  selectedRevision && session.user.role === "admin"
+    ? getRevisionRestoreEligibility(selectedRevision)
+    : null;
+const canRestoreSelectedRevision = Boolean(
+  restoreEligibility?.canRestore,
+);
+const restoreUnavailableMessage =
+  selectedRevision && session.user.role === "admin" && restoreEligibility?.canRestore === false
+    ? restoreEligibility.formError
+    : undefined;
+const restoreFormError =
+  restoreData && !restoreData.success
+    ? restoreData.formError
+    : restoreActionResult?.error && !isInputError(restoreActionResult.error)
+      ? "Không thể khôi phục revision lúc này."
+      : undefined;
+const restoreConfirmationError = getRestoreFieldError({
+  data: restoreData,
+  inputErrors: restoreInputErrors,
+  field: "confirmation",
+});
+const restoreTargetError = getRestoreFieldError({
+  data: restoreData,
+  inputErrors: restoreInputErrors,
+  field: "targetState",
+});
+const restoreSubmittedConfirmation =
+  restoreData && !restoreData.success ? restoreData.values.confirmation : "";
+const restoreSubmittedTarget =
+  restoreData && !restoreData.success ? restoreData.values.targetState : undefined;
+const restoreSuccessMessage =
+  restoreData && restoreData.success ? restoreData.message : undefined;
+
+function getRevisionDetailHref(id: string) {
+  const params = new URLSearchParams();
+
+  if (selectedEntityType !== "all") {
+    params.set("entityType", selectedEntityType);
+  }
+
+  params.set("id", id);
+
+  return `/admin/revisions?${params.toString()}`;
+}
+---
+
+<AdminShell session={session} title="Lịch sử chỉnh sửa" currentPath={Astro.url.pathname}>
+  <div class="space-y-6">
+    <AdminPageHeader
+      eyebrow="Revision History"
+      title="Lịch sử chỉnh sửa"
+      description="Theo dõi ai đã thay đổi nội dung nào và thời điểm thay đổi. MVP-1 chỉ hỗ trợ xem để truy vết và sửa thủ công; khôi phục và diff chi tiết thuộc MVP-2."
+      level="h1"
+    />
+
+    <AdminInlineMessage variant="info">
+      Diff giúp so sánh nội dung trước/sau. Admin có thể khôi phục revision đủ điều kiện; Editor chỉ xem lịch sử trong phạm vi nội dung.
+    </AdminInlineMessage>
+
+    {
+      restoreSuccessMessage && (
+        <AdminInlineMessage variant="success">
+          {restoreSuccessMessage}
+        </AdminInlineMessage>
+      )
+    }
+
+    <AdminPanel as="section" labelledBy="revision-filter-title">
+      <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+          <h2 id="revision-filter-title" class="text-base font-semibold text-ink-900">
+            Bộ lọc recent revisions
+          </h2>
+          <p class="mt-1 text-sm leading-6 text-ink-700">
+            Mặc định hiển thị 25 revision mới nhất. Editor chỉ thấy các loại nội dung trong phạm vi content.
+          </p>
+        </div>
+
+        <form
+          data-revisions-filter
+          method="get"
+          class="flex flex-col gap-3 sm:flex-row sm:items-end"
+        >
+          <label class="flex min-w-64 flex-col gap-1 text-sm font-medium text-ink-800">
+            Loại nội dung
+            <select
+              name="entityType"
+              class="focus-ring min-h-11 rounded-lg border border-ink-200 bg-white px-3 py-2 text-sm font-normal text-ink-900"
+            >
+              {
+                entityOptions.map((option) => (
+                  <option
+                    value={option.value}
+                    selected={option.value === selectedEntityType}
+                  >
+                    {option.label}
+                  </option>
+                ))
+              }
+            </select>
+          </label>
+
+          <button type="submit" class="focus-ring admin-button-secondary">
+            Lọc
+          </button>
+          {
+            hasEntityFilter && (
+              <a href="/admin/revisions" class="focus-ring admin-button-secondary">
+                Xóa lọc
+              </a>
+            )
+          }
+        </form>
+      </div>
+    </AdminPanel>
+
+    <AdminPanel as="section" labelledBy="revision-list-title">
+      <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 id="revision-list-title" class="text-base font-semibold text-ink-900">
+            Recent activity
+          </h2>
+          <p class="mt-1 text-sm leading-6 text-ink-700">
+            Sắp xếp mới nhất trước, có thể mở từng snapshot để xem trước/sau.
+          </p>
+        </div>
+        <AdminStatusBadge variant="neutral">
+          {revisions.length} bản ghi
+        </AdminStatusBadge>
+      </div>
+
+      {
+        revisions.length > 0 ? (
+          <div class="mt-5 overflow-x-auto" data-revisions-list>
+            <table class="min-w-full divide-y divide-ink-200 text-left text-sm">
+              <thead class="text-xs uppercase tracking-wide text-ink-500">
+                <tr>
+                  <th scope="col" class="py-3 pr-4 font-semibold">Nội dung</th>
+                  <th scope="col" class="px-4 py-3 font-semibold">Loại</th>
+                  <th scope="col" class="px-4 py-3 font-semibold">Thay đổi</th>
+                  <th scope="col" class="px-4 py-3 font-semibold">Người thực hiện</th>
+                  <th scope="col" class="px-4 py-3 font-semibold">Thời gian</th>
+                  <th scope="col" class="py-3 pl-4 text-right font-semibold">Snapshot</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-ink-100">
+                {
+                  revisions.map((revision) => (
+                    <tr>
+                      <td class="py-4 pr-4 align-top">
+                        <p class="font-medium text-ink-900">{revision.entityLabel}</p>
+                        <p class="mt-1 text-xs text-ink-500">{revision.entityId}</p>
+                      </td>
+                      <td class="px-4 py-4 align-top">
+                        <AdminStatusBadge variant="info">
+                          {entityTypeLabels[revision.entityType]}
+                        </AdminStatusBadge>
+                      </td>
+                      <td class="px-4 py-4 align-top text-ink-700">
+                        {changeTypeLabels[revision.changeType]}
+                      </td>
+                      <td class="px-4 py-4 align-top text-ink-700">
+                        <span>{getAuthorLabel(revision)}</span>
+                        {revision.createdByEmail && (
+                          <span class="mt-1 block text-xs text-ink-500">
+                            {revision.createdByEmail}
+                          </span>
+                        )}
+                      </td>
+                      <td class="px-4 py-4 align-top text-ink-700">
+                        {revision.createdAtLabel}
+                      </td>
+                      <td class="py-4 pl-4 text-right align-top">
+                        <a
+                          class="focus-ring admin-button-secondary inline-flex"
+                          href={getRevisionDetailHref(revision.id)}
+                        >
+                          Xem snapshot
+                          <span class="sr-only"> {revision.entityLabel}</span>
+                        </a>
+                      </td>
+                    </tr>
+                  ))
+                }
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <AdminEmptyState class="mt-5">
+            {hasEntityFilter
+              ? "Không có revision phù hợp với bộ lọc hiện tại. Xóa lọc để xem recent activity."
+              : "Chưa có revision nào. Khi Global Settings hoặc các domain nội dung được lưu/publish thành công, lịch sử sẽ xuất hiện tại đây."}
+          </AdminEmptyState>
+        )
+      }
+    </AdminPanel>
+
+    <AdminPanel as="section" labelledBy="revision-detail-title">
+      <div data-revision-detail class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h2 id="revision-detail-title" class="text-base font-semibold text-ink-900">
+            Chi tiết revision
+          </h2>
+          <p class="mt-1 text-sm leading-6 text-ink-700">
+            Xem diff trước/sau, kiểm tra metadata và chỉ khôi phục khi revision đủ điều kiện an toàn.
+          </p>
+        </div>
+        <AdminStatusBadge variant="info">
+          Diff + restore MVP-2
+        </AdminStatusBadge>
+      </div>
+
+      {
+        selectedRevision ? (
+          <div class="mt-5 space-y-5">
+            <div class="grid gap-3 rounded-[8px] border border-ink-900/10 bg-ink-50 p-4 text-sm md:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Nội dung</p>
+                <p class="mt-1 font-medium text-ink-900">{selectedRevision.entityLabel}</p>
+                <p class="text-xs text-ink-500">{selectedRevision.entityId}</p>
+              </div>
+              <div>
+                <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Loại</p>
+                <p class="mt-1 text-ink-800">{entityTypeLabels[selectedRevision.entityType]}</p>
+              </div>
+              <div>
+                <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Người thực hiện</p>
+                <p class="mt-1 text-ink-800">{getAuthorLabel(selectedRevision)}</p>
+              </div>
+              <div>
+                <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Thời gian</p>
+                <p class="mt-1 text-ink-800">{selectedRevision.createdAtLabel}</p>
+                <p class="text-xs text-ink-500">{changeTypeLabels[selectedRevision.changeType]}</p>
+              </div>
+            </div>
+
+            <section aria-labelledby="revision-diff-title" data-revision-diff>
+              <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <h3 id="revision-diff-title" class="text-sm font-semibold text-ink-900">
+                  Diff trước/sau
+                </h3>
+                <AdminStatusBadge variant="neutral">
+                  {selectedRevisionDiff.length} trường
+                </AdminStatusBadge>
+              </div>
+              <div class="mt-3 overflow-x-auto">
+                <table class="min-w-full divide-y divide-ink-200 text-left text-sm">
+                  <thead class="bg-ink-50 text-xs uppercase tracking-wide text-ink-500">
+                    <tr>
+                      <th scope="col" class="px-3 py-3 font-semibold">Trường</th>
+                      <th scope="col" class="px-3 py-3 font-semibold">Trước</th>
+                      <th scope="col" class="px-3 py-3 font-semibold">Sau</th>
+                      <th scope="col" class="px-3 py-3 font-semibold">Trạng thái</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-ink-100">
+                    {
+                      selectedRevisionDiff.map((item) => (
+                        <tr>
+                          <td class="px-3 py-3 align-top font-medium text-ink-900">
+                            <code>{item.path}</code>
+                          </td>
+                          <td class="max-w-[22rem] px-3 py-3 align-top text-ink-700">
+                            <code class="whitespace-pre-wrap break-words">{item.beforeLabel}</code>
+                          </td>
+                          <td class="max-w-[22rem] px-3 py-3 align-top text-ink-700">
+                            <code class="whitespace-pre-wrap break-words">{item.afterLabel}</code>
+                          </td>
+                          <td class="px-3 py-3 align-top">
+                            <AdminStatusBadge variant={item.status === "changed" ? "warning" : item.status === "added" ? "success" : item.status === "removed" ? "danger" : "neutral"}>
+                              {getDiffStatusLabel(item.status)}
+                            </AdminStatusBadge>
+                          </td>
+                        </tr>
+                      ))
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <details class="rounded-[8px] border border-ink-900/10 bg-white p-4">
+              <summary class="cursor-pointer text-sm font-semibold text-ink-900">
+                Xem snapshot JSON thô
+              </summary>
+              <div class="mt-4 grid gap-4 lg:grid-cols-2">
+                <section aria-labelledby="revision-before-title" class="min-w-0">
+                  <h3 id="revision-before-title" class="text-sm font-semibold text-ink-900">
+                    Snapshot trước
+                  </h3>
+                  <pre class="mt-2 max-h-[420px] overflow-auto rounded-lg border border-ink-200 bg-ink-950 p-4 text-xs leading-5 text-white">{getSnapshotText(selectedRevision.previousSnapshot)}</pre>
+                </section>
+                <section aria-labelledby="revision-after-title" class="min-w-0">
+                  <h3 id="revision-after-title" class="text-sm font-semibold text-ink-900">
+                    Snapshot sau
+                  </h3>
+                  <pre class="mt-2 max-h-[420px] overflow-auto rounded-lg border border-ink-200 bg-ink-950 p-4 text-xs leading-5 text-white">{getSnapshotText(selectedRevision.newSnapshot)}</pre>
+                </section>
+              </div>
+            </details>
+
+            <section
+              aria-labelledby="revision-restore-title"
+              data-revision-restore-panel
+              class="rounded-[8px] border border-ink-900/10 bg-white p-4"
+            >
+              <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <h3 id="revision-restore-title" class="text-sm font-semibold text-ink-900">
+                    Khôi phục revision
+                  </h3>
+                  <p class="mt-1 text-sm leading-6 text-ink-700">
+                    Khôi phục sẽ ghi trạng thái hiện tại và tạo revision mới để audit.
+                  </p>
+                </div>
+                <AdminStatusBadge variant={canRestoreSelectedRevision ? "warning" : "neutral"}>
+                  {canRestoreSelectedRevision ? "Admin only" : "Chỉ xem"}
+                </AdminStatusBadge>
+              </div>
+
+              {
+                canRestoreSelectedRevision ? (
+                  <form
+                    method="POST"
+                    action={actions.revisions.restoreRevision}
+                    class="mt-4 grid gap-3 md:grid-cols-[minmax(14rem,1fr)_12rem_auto]"
+                    novalidate
+                  >
+                    <input type="hidden" name="id" value={selectedRevision.id} />
+                    <label class="grid gap-1 text-sm font-medium text-ink-800">
+                      Xác nhận
+                      <input
+                        class="form-field"
+                        name="confirmation"
+                        value={restoreSubmittedConfirmation}
+                        placeholder={`Nhập RESTORE hoặc ${selectedRevision.entityId}`}
+                        aria-invalid={restoreConfirmationError ? "true" : undefined}
+                      />
+                    </label>
+                    <label class="grid gap-1 text-sm font-medium text-ink-800">
+                      Đích
+                      <select
+                        name="targetState"
+                        class="form-field"
+                        aria-invalid={restoreTargetError ? "true" : undefined}
+                      >
+                        <option value="">Tự xác định</option>
+                        <option value="draft" selected={restoreSubmittedTarget === "draft"}>
+                          Draft/admin
+                        </option>
+                        <option value="published" selected={restoreSubmittedTarget === "published"}>
+                          Published
+                        </option>
+                      </select>
+                    </label>
+                    <button type="submit" class="focus-ring admin-button-danger self-end">
+                      Khôi phục
+                    </button>
+                    {
+                      restoreConfirmationError && (
+                        <p class="admin-field-message admin-field-message-error md:col-span-3">
+                          {restoreConfirmationError}
+                        </p>
+                      )
+                    }
+                    {
+                      restoreTargetError && (
+                        <p class="admin-field-message admin-field-message-error md:col-span-3">
+                          {restoreTargetError}
+                        </p>
+                      )
+                    }
+                    {
+                      restoreFormError && (
+                        <AdminInlineMessage variant="warning" class="md:col-span-3">
+                          {restoreFormError}
+                        </AdminInlineMessage>
+                      )
+                    }
+                  </form>
+                ) : (
+                  <AdminInlineMessage variant="info" class="mt-4">
+                    {restoreUnavailableMessage && <>{restoreUnavailableMessage}</>}
+                    {!restoreUnavailableMessage && (
+                      <>
+                    Vai trò hiện tại chỉ được xem diff. Khôi phục revision chỉ dành cho Admin và vẫn được kiểm tra lại ở server.
+                      </>
+                    )}
+                  </AdminInlineMessage>
+                )
+              }
+            </section>
+          </div>
+        ) : detailMissing ? (
+          <AdminInlineMessage variant="warning" class="mt-5">
+            Không tìm thấy revision hoặc vai trò hiện tại không được phép xem snapshot này.
+          </AdminInlineMessage>
+        ) : (
+          <AdminEmptyState class="mt-5">
+            Chọn "Xem snapshot" ở một revision để mở nội dung trước/sau tại đây.
+          </AdminEmptyState>
+        )
+      }
+    </AdminPanel>
+  </div>
+</AdminShell>

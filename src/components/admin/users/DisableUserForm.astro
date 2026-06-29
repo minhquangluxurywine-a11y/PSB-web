@@ -1,0 +1,77 @@
+---
+import { actions } from "astro:actions";
+
+import type {
+  DisableUserResult,
+  UserAccountListItem,
+} from "@server/users/users.types";
+
+interface Props {
+  account: UserAccountListItem;
+  currentUserId: string;
+  result?: DisableUserResult;
+}
+
+const { account, currentUserId, result } = Astro.props;
+const isSelf = account.id === currentUserId;
+const isTargetResult = result && result.userId === account.id;
+const fieldError = isTargetResult && !result.success ? result.fieldError : undefined;
+const formError = isTargetResult && !result.success ? result.formError : undefined;
+const successMessage = isTargetResult && result.success ? result.message : undefined;
+const confirmationId = `disable-confirm-${account.id}`;
+const confirmationHelpId = `${confirmationId}-help`;
+const confirmationMessageId = `${confirmationId}-message`;
+const confirmationDescriptionIds = fieldError || formError
+  ? `${confirmationHelpId} ${confirmationMessageId}`
+  : confirmationHelpId;
+---
+
+{
+  account.status === "disabled" ? (
+    <p class="text-sm text-ink-700">Tài khoản này đã bị vô hiệu hóa.</p>
+  ) : isSelf ? (
+    <p class="text-sm text-ink-700">Không thể vô hiệu hóa chính bạn.</p>
+  ) : (
+    <form method="POST" action={actions.users.disableUser} class="min-w-56 space-y-2" novalidate>
+      <input type="hidden" name="userId" value={account.id} />
+
+      <label for={confirmationId} class="block text-xs font-semibold text-ink-900">
+        Nhập email {account.email} để xác nhận
+      </label>
+      <p id={confirmationHelpId} class="text-xs leading-5 text-ink-700">
+        Sau khi vô hiệu hóa, tài khoản này không thể đăng nhập và phiên hiện tại sẽ bị thu hồi.
+      </p>
+      <input
+        id={confirmationId}
+        class="form-field min-h-10 py-2 text-sm"
+        type="email"
+        name="confirmation"
+        autocomplete="off"
+        aria-invalid={fieldError || formError ? "true" : undefined}
+        aria-describedby={confirmationDescriptionIds}
+      />
+
+      {
+        (fieldError || formError || successMessage) && (
+          <p
+            id={confirmationMessageId}
+            class:list={[
+              "admin-field-message",
+              successMessage ? "admin-field-message-success" : "admin-field-message-error",
+            ]}
+          >
+            {successMessage || fieldError || formError}
+          </p>
+        )
+      }
+
+      <button
+        type="submit"
+        class="focus-ring admin-button-danger min-h-10 px-3 py-2"
+        aria-label={`Vô hiệu hóa ${account.email}`}
+      >
+        Vô hiệu hóa
+      </button>
+    </form>
+  )
+}

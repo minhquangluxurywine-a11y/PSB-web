@@ -1,0 +1,149 @@
+---
+import { actions } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import type {
+  SampleWebsiteListItem,
+  UpdateSampleWebsiteOrderResult,
+} from "@server/samples/samples.types";
+
+interface Props {
+  samples: SampleWebsiteListItem[];
+  result?: UpdateSampleWebsiteOrderResult;
+  inputError?: string;
+  submittedOrders?: Record<string, string>;
+  hasInputError?: boolean;
+}
+
+const {
+  samples,
+  result,
+  inputError,
+  submittedOrders = {},
+  hasInputError = false,
+} = Astro.props as Props;
+const orderPayload = JSON.stringify(
+  samples.map((item) => ({
+    id: item.id,
+    displayOrder: submittedOrders[item.id] ?? item.displayOrder,
+  })),
+);
+---
+
+<AdminPanel as="section" labelledBy="sample-website-order-title">
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <div>
+      <h2 id="sample-website-order-title" class="text-base font-semibold text-ink-900">
+        Public order
+      </h2>
+      <p class="mt-1 text-sm leading-6 text-ink-700">
+        Reorder the current result page and sync only display order to any existing public snapshots.
+      </p>
+    </div>
+  </div>
+
+  {
+    result?.success && (
+      <AdminInlineMessage variant="success" class="mt-4">
+        {result.message}
+      </AdminInlineMessage>
+    )
+  }
+
+  {
+    (result && !result.success || inputError) && (
+      <AdminInlineMessage variant="danger" class="mt-4">
+        {result && !result.success ? result.formError : inputError}
+      </AdminInlineMessage>
+    )
+  }
+
+  <form
+    method="POST"
+    action={actions.samples.updateSampleWebsiteOrder}
+    class="mt-5 space-y-4"
+    data-sample-website-order-form
+  >
+    <input type="hidden" name="orderJson" value={orderPayload} data-sample-website-order-json />
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-ink-200 text-left text-sm">
+        <thead class="text-xs uppercase tracking-wide text-ink-500">
+          <tr>
+            <th scope="col" class="py-3 pr-4 font-semibold">Sample</th>
+            <th scope="col" class="px-4 py-3 font-semibold">Industry</th>
+            <th scope="col" class="px-4 py-3 font-semibold">Visibility</th>
+            <th scope="col" class="py-3 pl-4 font-semibold">Display order</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-ink-100">
+          {samples.map((item) => (
+            <tr data-sample-website-order-row data-sample-id={item.id}>
+              <td class="py-3 pr-4 align-top">
+                <p class="font-medium text-ink-900">{item.name || "Untitled sample"}</p>
+                <p class="mt-1 text-xs text-ink-500">{item.id}</p>
+              </td>
+              <td class="px-4 py-3 align-top text-ink-700">{item.industry || "No industry"}</td>
+              <td class="px-4 py-3 align-top text-ink-700">{item.statusLabel}</td>
+              <td class="py-3 pl-4 align-top">
+                <input
+                  class="form-field max-w-28"
+                  type="number"
+                  min="0"
+                  step="1"
+                  name={`displayOrder:${item.id}`}
+                  value={submittedOrders[item.id] ?? item.displayOrder}
+                  aria-invalid={hasInputError ? "true" : undefined}
+                  aria-label={`Display order for ${item.name || item.id}`}
+                  data-sample-website-order-input
+                />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="flex flex-col gap-3 border-t border-ink-900/10 pt-4 sm:flex-row sm:items-center">
+      <button type="submit" class="focus-ring admin-button-secondary" disabled={samples.length === 0}>
+        Save order
+      </button>
+      <p class="text-sm leading-6 text-ink-700">
+        Existing public snapshots keep their content. Duplicate global order values are rejected.
+      </p>
+    </div>
+  </form>
+
+  <script is:inline>
+    const orderForm = document.querySelector("[data-sample-website-order-form]");
+    const orderJson = document.querySelector("[data-sample-website-order-json]");
+
+    if (
+      orderForm instanceof HTMLFormElement &&
+      orderJson instanceof HTMLInputElement
+    ) {
+      const syncOrderPayload = () => {
+        const order = Array.from(
+          orderForm.querySelectorAll("[data-sample-website-order-row]"),
+        ).map((row) => {
+          const input = row.querySelector("[data-sample-website-order-input]");
+
+          return {
+            id: row.dataset.sampleId ?? "",
+            displayOrder: input instanceof HTMLInputElement
+              ? input.value.trim() === ""
+                ? Number.NaN
+                : Number(input.value)
+              : 0,
+          };
+        });
+
+        orderJson.value = JSON.stringify(order);
+      };
+
+      orderForm.addEventListener("input", syncOrderPayload);
+      orderForm.addEventListener("submit", syncOrderPayload);
+      syncOrderPayload();
+    }
+  </script>
+</AdminPanel>

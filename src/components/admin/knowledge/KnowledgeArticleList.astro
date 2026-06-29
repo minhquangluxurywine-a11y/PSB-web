@@ -1,0 +1,149 @@
+---
+import AdminEmptyState from "@components/admin/common/AdminEmptyState.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import AdminStatusBadge from "@components/admin/common/AdminStatusBadge.astro";
+import type { KnowledgeArticleListItem } from "@server/knowledge/knowledge.types";
+
+interface Props {
+  articles: KnowledgeArticleListItem[];
+  isFiltered?: boolean;
+  activeFilterLabel?: string;
+  page?: number;
+  totalCount?: number;
+  hasPreviousPage?: boolean;
+  hasNextPage?: boolean;
+  previousPageHref?: string;
+  nextPageHref?: string;
+  resetHref?: string;
+}
+
+const {
+  articles,
+  isFiltered = false,
+  activeFilterLabel = "selected",
+  page = 1,
+  totalCount = articles.length,
+  hasPreviousPage = false,
+  hasNextPage = false,
+  previousPageHref = "/admin/knowledge",
+  nextPageHref = "/admin/knowledge",
+  resetHref = "/admin/knowledge",
+} = Astro.props as Props;
+
+function getPublisherLabel(article: KnowledgeArticleListItem) {
+  return (
+    article.publishedByName?.trim() ||
+    article.publishedByEmail?.trim() ||
+    article.publishedByUserId ||
+    "Not published"
+  );
+}
+---
+
+<AdminPanel as="section" labelledBy="knowledge-article-list-title" spacious>
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <div>
+      <h2 id="knowledge-article-list-title" class="text-base font-semibold text-ink-900">
+        Knowledge articles
+      </h2>
+      <p class="mt-1 text-sm leading-6 text-ink-700">
+        Public pages read only published article snapshots.
+      </p>
+      <p class="mt-2 text-sm font-semibold text-ink-700">
+        {isFiltered ? `${totalCount} result(s) for ${activeFilterLabel}` : `${totalCount} article(s) total`}
+      </p>
+    </div>
+    <a class="focus-ring admin-button-primary" href="/admin/knowledge/new">
+      New article
+    </a>
+  </div>
+
+  {
+    articles.length === 0 ? (
+      <AdminEmptyState class="mt-5">
+        {isFiltered ? (
+          <span>
+            No knowledge articles match {activeFilterLabel}.{" "}
+            0 results.{" "}
+            <a class="font-semibold text-skyline-700 underline" href={resetHref}>
+              Reset
+            </a>
+          </span>
+        ) : (
+          <span>
+            No article drafts yet.{" "}
+            <a class="font-semibold text-skyline-700 underline" href="/admin/knowledge/new">
+              Create the first draft
+            </a>
+          </span>
+        )}
+      </AdminEmptyState>
+    ) : (
+      <div class="mt-6 overflow-hidden rounded-[8px] border border-ink-900/10">
+        <div class="grid min-w-[920px] grid-cols-[minmax(15rem,1.5fr)_12rem_8rem_12rem_14rem_7rem] bg-ink-50 px-4 py-3 text-xs font-semibold uppercase text-ink-600">
+          <span>Article</span>
+          <span>Category</span>
+          <span>Status</span>
+          <span>Updated</span>
+          <span>Published</span>
+          <span class="text-right">Edit</span>
+        </div>
+        <div class="min-w-[920px] divide-y divide-ink-900/10 bg-white">
+          {articles.map((article) => (
+            <article class="grid grid-cols-[minmax(15rem,1.5fr)_12rem_8rem_12rem_14rem_7rem] items-center gap-3 px-4 py-4">
+              <div class="min-w-0">
+                <h3 class="truncate text-sm font-semibold text-ink-900">
+                  {article.title || "Untitled article"}
+                </h3>
+                <p class="mt-1 truncate text-xs text-ink-600">/{article.slug}</p>
+              </div>
+              <div class="min-w-0">
+                <p class="truncate text-sm text-ink-800">{article.categoryName}</p>
+                <p class="mt-1 truncate text-xs text-ink-500">{article.categorySlug}</p>
+              </div>
+              <AdminStatusBadge variant={article.statusVariant}>
+                {article.statusLabel}
+              </AdminStatusBadge>
+              <p class="text-sm text-ink-700">{article.updatedAtLabel}</p>
+              <div class="min-w-0 text-sm text-ink-700">
+                <p class="truncate">{article.publishedAtLabel}</p>
+                <p class="mt-1 truncate text-xs text-ink-500">{getPublisherLabel(article)}</p>
+              </div>
+              <div class="text-right">
+                <a class="focus-ring admin-button-secondary inline-flex" href={article.editHref}>
+                  Edit
+                </a>
+              </div>
+            </article>
+          ))}
+        </div>
+      </div>
+    )
+  }
+
+  {(hasPreviousPage || hasNextPage) && (
+    <nav class="mt-5 flex flex-col gap-3 border-t border-ink-900/10 pt-5 sm:flex-row sm:items-center sm:justify-between" aria-label="Knowledge article pages">
+      <p class="text-sm font-semibold text-ink-700">Page {page}</p>
+      <div class="flex flex-wrap gap-2">
+        {hasPreviousPage ? (
+          <a class="focus-ring admin-button-secondary" href={previousPageHref}>
+            Previous
+          </a>
+        ) : (
+          <span class="admin-button-secondary opacity-50" aria-disabled="true">
+            Previous
+          </span>
+        )}
+        {hasNextPage ? (
+          <a class="focus-ring admin-button-secondary" href={nextPageHref}>
+            Next
+          </a>
+        ) : (
+          <span class="admin-button-secondary opacity-50" aria-disabled="true">
+            Next
+          </span>
+        )}
+      </div>
+    </nav>
+  )}
+</AdminPanel>

@@ -1,0 +1,61 @@
+---
+import { actions } from "astro:actions";
+
+import type {
+  MediaAssetListItem,
+  UpdateMediaAssetMetadataResult,
+} from "@server/media/media.types";
+
+interface Props {
+  item: MediaAssetListItem;
+  result?: UpdateMediaAssetMetadataResult;
+}
+
+const { item, result } = Astro.props as Props;
+const targetedResult = result?.values.id === item.id ? result : undefined;
+const values =
+  targetedResult && !targetedResult.success ? targetedResult.values : item;
+const fieldErrors =
+  targetedResult && !targetedResult.success ? targetedResult.fieldErrors ?? {} : {};
+const formError =
+  targetedResult && !targetedResult.success ? targetedResult.formError : undefined;
+---
+
+<form
+  method="POST"
+  action={actions.media.updateMediaAssetMetadata}
+  class="grid gap-3 md:grid-cols-[minmax(10rem,1fr)_minmax(10rem,1fr)_auto]"
+  data-media-metadata-form
+>
+  <input type="hidden" name="id" value={item.id} />
+  <label class="grid gap-1 text-xs font-semibold uppercase tracking-wide text-ink-500">
+    Ten
+    <input
+      class="form-field text-sm normal-case"
+      type="text"
+      name="label"
+      value={values.label}
+      aria-invalid={fieldErrors.label ? "true" : undefined}
+    />
+    {fieldErrors.label && <span class="admin-field-message admin-field-message-error normal-case tracking-normal">{fieldErrors.label}</span>}
+  </label>
+  <label class="grid gap-1 text-xs font-semibold uppercase tracking-wide text-ink-500">
+    Alt text
+    <input
+      class="form-field text-sm normal-case"
+      type="text"
+      name="altText"
+      value={values.altText}
+      aria-invalid={fieldErrors.altText ? "true" : undefined}
+    />
+    {fieldErrors.altText && <span class="admin-field-message admin-field-message-error normal-case tracking-normal">{fieldErrors.altText}</span>}
+  </label>
+  <button type="submit" class="focus-ring admin-button-secondary self-end">
+    Luu metadata
+  </button>
+  {formError && (
+    <p class="admin-field-message admin-field-message-error md:col-span-3">
+      {formError}
+    </p>
+  )}
+</form>

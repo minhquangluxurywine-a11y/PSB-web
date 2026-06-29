@@ -1,0 +1,171 @@
+---
+import { actions } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import type {
+  TimelineMilestoneDraftFormValues,
+  TimelineMilestoneDraftValues,
+  TimelineMilestoneFieldErrors,
+} from "@server/team-timeline/team-timeline.types";
+
+type InputErrors = Partial<Record<keyof TimelineMilestoneDraftValues, string[]>>;
+
+interface Props {
+  values: TimelineMilestoneDraftFormValues;
+  title: string;
+  description?: string;
+  fieldErrors?: TimelineMilestoneFieldErrors;
+  inputErrors?: InputErrors;
+  formError?: string;
+  successMessage?: string;
+}
+
+const {
+  values,
+  title,
+  description,
+  fieldErrors = {},
+  inputErrors = {},
+  formError,
+  successMessage,
+} = Astro.props as Props;
+
+function errorFor(field: keyof TimelineMilestoneDraftValues) {
+  return fieldErrors[field] ?? inputErrors[field]?.[0];
+}
+
+const formId = values.id ? `timeline-${values.id}` : "timeline-new";
+const visibilityOptions = [
+  { value: "draft", label: "Draft" },
+  { value: "visible", label: "Visible" },
+  { value: "hidden", label: "Hidden" },
+  { value: "archived", label: "Archived" },
+];
+---
+
+<form
+  method="POST"
+  action={actions.teamTimeline.saveTimelineMilestoneDraft}
+  class="space-y-5"
+  novalidate
+  data-timeline-milestone-form
+>
+  <input type="hidden" name="_teamTimelineAction" value="save-timeline" />
+  {values.id && <input type="hidden" name="id" value={values.id} />}
+
+  <div>
+    <h3 class="text-base font-semibold text-ink-900">{title}</h3>
+    {description && <p class="mt-1 text-sm leading-6 text-ink-700">{description}</p>}
+  </div>
+
+  {
+    successMessage && (
+      <AdminInlineMessage variant="success">
+        {successMessage}
+      </AdminInlineMessage>
+    )
+  }
+
+  {
+    formError && (
+      <AdminInlineMessage variant="danger">
+        {formError}
+      </AdminInlineMessage>
+    )
+  }
+
+  <div class="grid gap-4">
+    <div class="grid gap-4 md:grid-cols-2">
+      <div>
+        <label for={`${formId}-periodLabel`} class="mb-2 block text-sm font-medium text-ink-900">
+          Year/date label
+        </label>
+        <input
+          id={`${formId}-periodLabel`}
+          class="form-field"
+          type="text"
+          name="periodLabel"
+          value={values.periodLabel}
+          aria-invalid={Boolean(errorFor("periodLabel")) ? "true" : undefined}
+        />
+        {errorFor("periodLabel") && <p class="admin-field-message admin-field-message-error">{errorFor("periodLabel")}</p>}
+      </div>
+
+      <div>
+        <label for={`${formId}-title`} class="mb-2 block text-sm font-medium text-ink-900">
+          Title
+        </label>
+        <input
+          id={`${formId}-title`}
+          class="form-field"
+          type="text"
+          name="title"
+          value={values.title}
+          aria-invalid={Boolean(errorFor("title")) ? "true" : undefined}
+        />
+        {errorFor("title") && <p class="admin-field-message admin-field-message-error">{errorFor("title")}</p>}
+      </div>
+    </div>
+
+    <div>
+      <label for={`${formId}-description`} class="mb-2 block text-sm font-medium text-ink-900">
+        Description
+      </label>
+      <textarea
+        id={`${formId}-description`}
+        class="form-field min-h-28"
+        name="description"
+        aria-invalid={Boolean(errorFor("description")) ? "true" : undefined}
+      >{values.description}</textarea>
+      {errorFor("description") && <p class="admin-field-message admin-field-message-error">{errorFor("description")}</p>}
+    </div>
+
+    <div class="grid gap-4 md:grid-cols-2">
+      <div>
+        <label for={`${formId}-displayOrder`} class="mb-2 block text-sm font-medium text-ink-900">
+          Display order
+        </label>
+        <input
+          id={`${formId}-displayOrder`}
+          class="form-field"
+          type="number"
+          min="0"
+          max="9999"
+          step="1"
+          name="displayOrder"
+          value={values.displayOrder}
+          aria-invalid={Boolean(errorFor("displayOrder")) ? "true" : undefined}
+        />
+        {errorFor("displayOrder") && <p class="admin-field-message admin-field-message-error">{errorFor("displayOrder")}</p>}
+      </div>
+
+      <div>
+        <label for={`${formId}-visibility`} class="mb-2 block text-sm font-medium text-ink-900">
+          Visibility
+        </label>
+        <select
+          id={`${formId}-visibility`}
+          class="form-field"
+          name="visibility"
+          aria-invalid={Boolean(errorFor("visibility")) ? "true" : undefined}
+        >
+          {visibilityOptions.map((option) => (
+            <option value={option.value} selected={values.visibility === option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        {errorFor("visibility") && <p class="admin-field-message admin-field-message-error">{errorFor("visibility")}</p>}
+      </div>
+    </div>
+  </div>
+
+  <div class="flex flex-col gap-3 border-t border-ink-900/10 pt-5 sm:flex-row sm:items-center">
+    <button type="submit" class="focus-ring admin-button-primary">
+      Save timeline draft
+    </button>
+    <p class="text-sm leading-6 text-ink-700">
+      Draft saves stay private until publish updates the About page snapshot.
+    </p>
+  </div>
+</form>

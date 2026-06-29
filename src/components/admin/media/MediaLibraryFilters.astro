@@ -1,0 +1,93 @@
+---
+import {
+  DOCUMENT_MEDIA_EXTENSIONS,
+  IMAGE_MEDIA_EXTENSIONS,
+  type MediaLibraryFilters,
+} from "@server/media/schemas";
+
+interface Props {
+  filters: MediaLibraryFilters;
+  resultCount: number;
+  totalCount: number;
+  resetHref: string;
+}
+
+const { filters, resultCount, totalCount, resetHref } = Astro.props as Props;
+const kindOptions = [
+  { value: "all", label: "Tất cả" },
+  { value: "image", label: "Ảnh" },
+  { value: "document", label: "Tài liệu" },
+];
+const extensionOptions = [
+  { value: "all", label: "Tất cả định dạng" },
+  ...IMAGE_MEDIA_EXTENSIONS.map((value) => ({
+    value,
+    label: value.replace(".", "").toUpperCase(),
+  })),
+  ...DOCUMENT_MEDIA_EXTENSIONS.map((value) => ({
+    value,
+    label: value.replace(".", "").toUpperCase(),
+  })),
+];
+const hasFilters =
+  filters.search || filters.mediaKind !== "all" || filters.extension !== "all";
+---
+
+<section class="rounded-[8px] border border-ink-900/10 bg-white p-4" aria-labelledby="media-library-filter-title">
+  <div class="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+    <div>
+      <h2 id="media-library-filter-title" class="text-base font-semibold text-ink-900">
+        Bộ lọc media
+      </h2>
+      <p class="mt-1 text-sm leading-6 text-ink-700">
+        Hiển thị {resultCount}/{totalCount} media phù hợp.
+      </p>
+    </div>
+
+    <form method="get" class="grid gap-3 sm:grid-cols-[minmax(12rem,1fr)_10rem_10rem_auto] sm:items-end" data-media-library-filters>
+      <label class="grid gap-1 text-sm font-medium text-ink-800">
+        Tìm kiếm
+        <input
+          class="form-field"
+          type="search"
+          name="search"
+          value={filters.search}
+          placeholder="Tên, file, path, alt text"
+        />
+      </label>
+
+      <label class="grid gap-1 text-sm font-medium text-ink-800">
+        Loại
+        <select class="form-field" name="mediaKind">
+          {kindOptions.map((option) => (
+            <option value={option.value} selected={option.value === filters.mediaKind}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <label class="grid gap-1 text-sm font-medium text-ink-800">
+        Định dạng
+        <select class="form-field" name="extension">
+          {extensionOptions.map((option) => (
+            <option value={option.value} selected={option.value === filters.extension}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <div class="flex gap-2">
+        <button type="submit" class="focus-ring admin-button-secondary">
+          Lọc
+        </button>
+        {hasFilters && (
+          <a href={resetHref} class="focus-ring admin-button-secondary">
+            Reset
+          </a>
+        )}
+      </div>
+    </form>
+  </div>
+</section>

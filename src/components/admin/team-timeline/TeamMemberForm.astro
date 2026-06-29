@@ -1,0 +1,214 @@
+---
+import { actions } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import MediaPickerDialog from "@components/admin/media/MediaPickerDialog.astro";
+import type {
+  TeamMemberDraftFormValues,
+  TeamMemberDraftValues,
+  TeamMemberFieldErrors,
+} from "@server/team-timeline/team-timeline.types";
+import type { MediaAssetListItem } from "@server/media/media.types";
+
+type InputErrors = Partial<Record<keyof TeamMemberDraftValues, string[]>>;
+
+interface Props {
+  values: TeamMemberDraftFormValues;
+  title: string;
+  description?: string;
+  fieldErrors?: TeamMemberFieldErrors;
+  inputErrors?: InputErrors;
+  formError?: string;
+  successMessage?: string;
+  mediaPickerItems?: MediaAssetListItem[];
+}
+
+const {
+  values,
+  title,
+  description,
+  fieldErrors = {},
+  inputErrors = {},
+  formError,
+  successMessage,
+  mediaPickerItems = [],
+} = Astro.props as Props;
+
+function errorFor(field: keyof TeamMemberDraftValues) {
+  return fieldErrors[field] ?? inputErrors[field]?.[0];
+}
+
+const formId = values.id ? `team-${values.id}` : "team-new";
+const expertiseValue =
+  values.expertiseInput ?? values.expertise.join("\n");
+const visibilityOptions = [
+  { value: "draft", label: "Draft" },
+  { value: "visible", label: "Visible" },
+  { value: "hidden", label: "Hidden" },
+  { value: "archived", label: "Archived" },
+];
+---
+
+<form
+  method="POST"
+  action={actions.teamTimeline.saveTeamMemberDraft}
+  class="space-y-5"
+  novalidate
+  data-team-member-form
+>
+  <input type="hidden" name="_teamTimelineAction" value="save-team" />
+  {values.id && <input type="hidden" name="id" value={values.id} />}
+
+  <div>
+    <h3 class="text-base font-semibold text-ink-900">{title}</h3>
+    {description && <p class="mt-1 text-sm leading-6 text-ink-700">{description}</p>}
+  </div>
+
+  {
+    successMessage && (
+      <AdminInlineMessage variant="success">
+        {successMessage}
+      </AdminInlineMessage>
+    )
+  }
+
+  {
+    formError && (
+      <AdminInlineMessage variant="danger">
+        {formError}
+      </AdminInlineMessage>
+    )
+  }
+
+  <div class="grid gap-4">
+    <div class="grid gap-4 md:grid-cols-2">
+      <div>
+        <label for={`${formId}-name`} class="mb-2 block text-sm font-medium text-ink-900">
+          Name
+        </label>
+        <input
+          id={`${formId}-name`}
+          class="form-field"
+          type="text"
+          name="name"
+          value={values.name}
+          aria-invalid={Boolean(errorFor("name")) ? "true" : undefined}
+        />
+        {errorFor("name") && <p class="admin-field-message admin-field-message-error">{errorFor("name")}</p>}
+      </div>
+
+      <div>
+        <label for={`${formId}-roleTitle`} class="mb-2 block text-sm font-medium text-ink-900">
+          Role/title
+        </label>
+        <input
+          id={`${formId}-roleTitle`}
+          class="form-field"
+          type="text"
+          name="roleTitle"
+          value={values.roleTitle}
+          aria-invalid={Boolean(errorFor("roleTitle")) ? "true" : undefined}
+        />
+        {errorFor("roleTitle") && <p class="admin-field-message admin-field-message-error">{errorFor("roleTitle")}</p>}
+      </div>
+    </div>
+
+    <div>
+      <label for={`${formId}-imageRef`} class="mb-2 block text-sm font-medium text-ink-900">
+        Image reference
+      </label>
+      <input
+        id={`${formId}-imageRef`}
+        class="form-field"
+        type="text"
+        name="imageRef"
+        value={values.imageRef}
+        placeholder="/images/team/member.webp"
+        aria-invalid={Boolean(errorFor("imageRef")) ? "true" : undefined}
+      />
+      <MediaPickerDialog
+        items={mediaPickerItems}
+        targetInputId={`${formId}-imageRef`}
+        targetFieldName="imageRef"
+        allowedMediaKinds={["image"]}
+      />
+      <p class="admin-field-help">Image only: SVG, PNG, WEBP, JPG, JPEG, AVIF or ICO.</p>
+      {errorFor("imageRef") && <p class="admin-field-message admin-field-message-error">{errorFor("imageRef")}</p>}
+    </div>
+
+    <div>
+      <label for={`${formId}-expertise`} class="mb-2 block text-sm font-medium text-ink-900">
+        Expertise
+      </label>
+      <textarea
+        id={`${formId}-expertise`}
+        class="form-field min-h-28"
+        name="expertise"
+        aria-invalid={Boolean(errorFor("expertise")) ? "true" : undefined}
+      >{expertiseValue}</textarea>
+      <p class="admin-field-help">One per line or comma-separated. Publish requires at least one.</p>
+      {errorFor("expertise") && <p class="admin-field-message admin-field-message-error">{errorFor("expertise")}</p>}
+    </div>
+
+    <div>
+      <label for={`${formId}-shortDescription`} class="mb-2 block text-sm font-medium text-ink-900">
+        Short description
+      </label>
+      <textarea
+        id={`${formId}-shortDescription`}
+        class="form-field min-h-24"
+        name="shortDescription"
+        aria-invalid={Boolean(errorFor("shortDescription")) ? "true" : undefined}
+      >{values.shortDescription}</textarea>
+      {errorFor("shortDescription") && <p class="admin-field-message admin-field-message-error">{errorFor("shortDescription")}</p>}
+    </div>
+
+    <div class="grid gap-4 md:grid-cols-2">
+      <div>
+        <label for={`${formId}-displayOrder`} class="mb-2 block text-sm font-medium text-ink-900">
+          Display order
+        </label>
+        <input
+          id={`${formId}-displayOrder`}
+          class="form-field"
+          type="number"
+          min="0"
+          max="9999"
+          step="1"
+          name="displayOrder"
+          value={values.displayOrder}
+          aria-invalid={Boolean(errorFor("displayOrder")) ? "true" : undefined}
+        />
+        {errorFor("displayOrder") && <p class="admin-field-message admin-field-message-error">{errorFor("displayOrder")}</p>}
+      </div>
+
+      <div>
+        <label for={`${formId}-visibility`} class="mb-2 block text-sm font-medium text-ink-900">
+          Visibility
+        </label>
+        <select
+          id={`${formId}-visibility`}
+          class="form-field"
+          name="visibility"
+          aria-invalid={Boolean(errorFor("visibility")) ? "true" : undefined}
+        >
+          {visibilityOptions.map((option) => (
+            <option value={option.value} selected={values.visibility === option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        {errorFor("visibility") && <p class="admin-field-message admin-field-message-error">{errorFor("visibility")}</p>}
+      </div>
+    </div>
+  </div>
+
+  <div class="flex flex-col gap-3 border-t border-ink-900/10 pt-5 sm:flex-row sm:items-center">
+    <button type="submit" class="focus-ring admin-button-primary">
+      Save team member draft
+    </button>
+    <p class="text-sm leading-6 text-ink-700">
+      Draft saves stay private until publish updates the About page snapshot.
+    </p>
+  </div>
+</form>

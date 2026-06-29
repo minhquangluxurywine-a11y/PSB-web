@@ -1,0 +1,17 @@
+---
+interface Props {
+  eyebrow?: string;
+  title: string;
+  description?: string;
+  align?: "left" | "center";
+}
+
+const { eyebrow, title, description, align = "left" } = Astro.props;
+---
+
+<div class={`${align === "center" ? "mx-auto text-center" : ""} max-w-3xl`}>
+  {eyebrow && <p class="mb-3 text-sm font-bold uppercase tracking-[0.16em] text-honey-600">{eyebrow}</p>}
+  <h2 class="text-balance text-3xl font-extrabold leading-tight text-ink-900 md:text-4xl">{title}</h2>
+  {description && <p class="mt-4 text-base leading-7 text-ink-500 md:text-lg">{description}</p>}
+</div>
+

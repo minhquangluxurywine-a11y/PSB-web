@@ -1,0 +1,1 @@
+ALTER TABLE "user_audit_events" ADD CONSTRAINT "user_audit_events_change_type_check" CHECK ("user_audit_events"."change_type" in ('created', 'profile_updated', 'email_updated', 'role_updated', 'status_updated', 'sessions_revoked'));

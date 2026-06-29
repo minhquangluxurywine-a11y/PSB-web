@@ -1,0 +1,186 @@
+---
+import { actions } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import AdminStatusBadge from "@components/admin/common/AdminStatusBadge.astro";
+import type {
+  KnowledgeFeaturedArticleAdminModel,
+  KnowledgeFeaturedArticleFieldErrors,
+  KnowledgeFeaturedArticleSlotValues,
+  SaveFeaturedKnowledgeArticlesResult,
+} from "@server/knowledge/knowledge.types";
+
+type InputErrors = Partial<Record<keyof KnowledgeFeaturedArticleSlotValues, string[]>>;
+
+interface Props {
+  model: KnowledgeFeaturedArticleAdminModel;
+  values: KnowledgeFeaturedArticleSlotValues;
+  result?: SaveFeaturedKnowledgeArticlesResult;
+  fieldErrors?: KnowledgeFeaturedArticleFieldErrors;
+  inputErrors?: InputErrors;
+  formError?: string;
+}
+
+const {
+  model,
+  values,
+  result,
+  fieldErrors = {},
+  inputErrors = {},
+  formError,
+} = Astro.props as Props;
+
+const slotFields = [
+  { field: "slot1ArticleId", label: "Slot 1" },
+  { field: "slot2ArticleId", label: "Slot 2" },
+  { field: "slot3ArticleId", label: "Slot 3" },
+] as const satisfies readonly {
+  field: keyof KnowledgeFeaturedArticleSlotValues;
+  label: string;
+}[];
+const selectedIds = slotFields
+  .map((slot) => values[slot.field])
+  .filter((value): value is string => Boolean(value));
+const successMessage = result?.success ? result.message : undefined;
+
+function errorFor(field: keyof KnowledgeFeaturedArticleSlotValues) {
+  return fieldErrors[field] ?? inputErrors[field]?.[0];
+}
+
+function optionLabel(id: string) {
+  const option = model.options.find((item) => item.id === id);
+
+  return option?.title ?? "Current article unavailable";
+}
+---
+
+<AdminPanel as="section" labelledBy="knowledge-featured-articles-title" spacious>
+  <form
+    method="POST"
+    action={actions.knowledge.saveFeaturedKnowledgeArticles}
+    class="space-y-5"
+    novalidate
+    data-knowledge-featured-article-form
+  >
+    <input type="hidden" name="_knowledgeFeaturedAction" value="save-featured" />
+
+    <div class="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+      <div>
+        <h2 id="knowledge-featured-articles-title" class="text-base font-semibold text-ink-900">
+          Featured articles
+        </h2>
+        <p class="mt-1 text-sm leading-6 text-ink-700">
+          Maximum 3 featured articles. Public pages read curated published snapshots only.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <AdminStatusBadge variant={selectedIds.length > 0 ? "success" : "neutral"}>
+          {selectedIds.length}/{model.featuredLimit} selected
+        </AdminStatusBadge>
+        <AdminStatusBadge variant={model.unsafeFeatured.length > 0 ? "warning" : "success"}>
+          {model.unsafeFeatured.length} warning
+        </AdminStatusBadge>
+      </div>
+    </div>
+
+    {successMessage && <AdminInlineMessage variant="success">{successMessage}</AdminInlineMessage>}
+
+    {formError && <AdminInlineMessage variant="danger">{formError}</AdminInlineMessage>}
+
+    {
+      model.unsafeFeatured.length > 0 && (
+        <AdminInlineMessage variant="warning">
+          Some selected featured articles are no longer public-safe. Remove them or republish them in a visible category.
+        </AdminInlineMessage>
+      )
+    }
+
+    <div class="grid gap-4 lg:grid-cols-3">
+      {slotFields.map((slot) => {
+        const selectedValue = values[slot.field] ?? "";
+        const selectedIsMissing =
+          Boolean(selectedValue) &&
+          !model.options.some((option) => option.id === selectedValue);
+
+        return (
+          <div>
+            <label
+              for={`knowledge-featured-${slot.field}`}
+              class="mb-2 block text-sm font-medium text-ink-900"
+            >
+              {slot.label}
+            </label>
+            <select
+              id={`knowledge-featured-${slot.field}`}
+              class="form-field"
+              name={slot.field}
+              aria-invalid={Boolean(errorFor(slot.field)) ? "true" : undefined}
+            >
+              <option value="" selected={!selectedValue}>No featured article</option>
+              {
+                selectedIsMissing && (
+                  <option value={selectedValue} selected>
+                    {optionLabel(selectedValue)}
+                  </option>
+                )
+              }
+              {model.options.map((option) => (
+                <option value={option.id} selected={selectedValue === option.id}>
+                  {option.title} / {option.categoryName}
+                  {!option.isPublicSafe ? " (not public-safe)" : ""}
+                </option>
+              ))}
+            </select>
+            {errorFor(slot.field) && (
+              <p class="admin-field-message admin-field-message-error">
+                {errorFor(slot.field)}
+              </p>
+            )}
+          </div>
+        );
+      })}
+    </div>
+
+    {
+      model.options.length === 0 ? (
+        <AdminInlineMessage variant="info">
+          Publish at least one article in a visible category before choosing featured articles.
+        </AdminInlineMessage>
+      ) : (
+        <div class="overflow-hidden rounded-[8px] border border-ink-900/10">
+          <div class="grid min-w-[720px] grid-cols-[minmax(14rem,1fr)_12rem_8rem_10rem] bg-ink-50 px-4 py-3 text-xs font-semibold uppercase text-ink-600">
+            <span>Published article</span>
+            <span>Category</span>
+            <span>Status</span>
+            <span>Featured order</span>
+          </div>
+          <div class="min-w-[720px] divide-y divide-ink-900/10 bg-white">
+            {model.options.map((option) => (
+              <article class="grid grid-cols-[minmax(14rem,1fr)_12rem_8rem_10rem] items-center gap-3 px-4 py-3">
+                <div class="min-w-0">
+                  <h3 class="truncate text-sm font-semibold text-ink-900">{option.title}</h3>
+                  <p class="mt-1 truncate text-xs text-ink-600">{option.href}</p>
+                </div>
+                <p class="truncate text-sm text-ink-700">{option.categoryName}</p>
+                <AdminStatusBadge variant={option.statusVariant}>{option.statusLabel}</AdminStatusBadge>
+                <p class="text-sm text-ink-700">
+                  {option.isFeatured ? `Slot ${option.featuredOrder ?? "-"}` : "Not featured"}
+                </p>
+              </article>
+            ))}
+          </div>
+        </div>
+      )
+    }
+
+    <div class="flex flex-col gap-3 border-t border-ink-900/10 pt-5 sm:flex-row sm:items-center">
+      <button type="submit" class="focus-ring admin-button-primary">
+        Save featured articles
+      </button>
+      <p class="text-sm leading-6 text-ink-700">
+        Empty a slot to remove that article from featured display.
+      </p>
+    </div>
+  </form>
+</AdminPanel>

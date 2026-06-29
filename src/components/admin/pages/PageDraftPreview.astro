@@ -1,0 +1,365 @@
+---
+import AdminStatusBadge from "@components/admin/common/AdminStatusBadge.astro";
+import type {
+  PageDraftPreviewMediaWarning,
+  PageDraftPreviewModel,
+  PageSectionDraft,
+  PageSectionFieldDefinition,
+} from "@server/content/content.types";
+import { isSafeCtaHref } from "@server/content/schemas";
+
+interface Props {
+  preview: PageDraftPreviewModel;
+}
+
+const { preview } = Astro.props as Props;
+const heroWarning = preview.mediaWarnings.find((warning) => warning.id === "heroMediaRef");
+const primaryCtaHref = isSafeCtaHref(preview.seoHero.primaryCtaHref)
+  ? preview.seoHero.primaryCtaHref
+  : "";
+const secondaryCtaHref = isSafeCtaHref(preview.seoHero.secondaryCtaHref)
+  ? preview.seoHero.secondaryCtaHref
+  : "";
+
+function getWarningFor(id: string) {
+  return preview.mediaWarnings.find((warning) => warning.id === id);
+}
+
+function getFieldValue(section: PageSectionDraft, field: PageSectionFieldDefinition) {
+  return section.fields[field.key]?.trim() ?? "";
+}
+
+function getWarningText(warning?: PageDraftPreviewMediaWarning) {
+  return warning?.message ?? "Media chưa cấu hình hoặc không hợp lệ.";
+}
+---
+
+<section
+  class="admin-panel admin-panel-spacious"
+  aria-labelledby="page-draft-preview-title"
+  data-page-draft-preview
+>
+  <div class="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
+    <div>
+      <p class="admin-page-eyebrow">Preview nháp</p>
+      <h2 id="page-draft-preview-title" class="mt-1 text-xl font-semibold text-ink-900">
+        Preview nháp trang {preview.page.label}
+      </h2>
+      <p class="mt-2 max-w-3xl text-sm leading-6 text-ink-700">
+        Preview dùng bản nháp đã lưu gần nhất. Trang public
+        <a
+          class="focus-ring rounded-sm text-skyline-700 underline-offset-4 hover:underline"
+          href={preview.page.publicPath}
+        >
+          {preview.page.publicPath}
+        </a>
+        vẫn không đổi cho đến khi publish ở story sau.
+      </p>
+    </div>
+
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+      <AdminStatusBadge variant={preview.page.statusVariant}>
+        {preview.page.statusLabel}
+      </AdminStatusBadge>
+      <a class="focus-ring admin-button-secondary" href={preview.page.editorPath}>
+        Quay lại editor
+      </a>
+    </div>
+  </div>
+
+  <div
+    class="mt-6 flex flex-wrap gap-2"
+    role="group"
+    aria-label="Chọn kích thước preview"
+  >
+    <button
+      class="focus-ring admin-button-secondary"
+      type="button"
+      data-preview-viewport="desktop"
+      aria-pressed="true"
+    >
+      Desktop
+    </button>
+    <button
+      class="focus-ring admin-button-secondary"
+      type="button"
+      data-preview-viewport="mobile"
+      aria-pressed="false"
+    >
+      Mobile
+    </button>
+  </div>
+
+  {
+    preview.mediaWarnings.length > 0 && (
+      <div class="mt-5 rounded-md border border-honey-200 bg-honey-50 p-4 text-sm leading-6 text-ink-700">
+        <p class="font-semibold text-ink-900">Media cần kiểm tra</p>
+        <ul class="mt-2 space-y-1">
+          {preview.mediaWarnings.map((warning) => (
+            <li>
+              <span class="font-medium">{warning.label}:</span>{" "}
+              {getWarningText(warning)}{" "}
+              <a
+                class="focus-ring rounded-sm text-skyline-700 underline-offset-4 hover:underline"
+                href={warning.editHref}
+              >
+                Quay lại field liên quan
+              </a>
+            </li>
+          ))}
+        </ul>
+      </div>
+    )
+  }
+
+  <div class="mt-6 overflow-x-auto rounded-md border border-ink-900/10 bg-white p-3">
+    <div
+      class="page-draft-preview-frame mx-auto overflow-hidden rounded-md border border-ink-900/10 bg-white"
+      data-preview-frame
+      data-preview-size="desktop"
+    >
+      <article class="bg-white text-ink-900">
+        <section class="px-4 py-8 sm:px-6 lg:px-8">
+          <div class="preview-hero-grid mx-auto grid w-full max-w-[1180px] items-center gap-8 lg:grid-cols-[1.02fr_0.98fr]">
+            <div>
+              {
+                preview.seoHero.heroEyebrow && (
+                  <p class="mb-4 text-sm font-bold uppercase tracking-[0.16em] text-honey-600">
+                    {preview.seoHero.heroEyebrow}
+                  </p>
+                )
+              }
+              <h1 class="preview-hero-title max-w-4xl text-balance text-3xl font-black leading-tight text-ink-900 md:text-4xl">
+                {preview.seoHero.heroTitle}
+              </h1>
+              <p class="mt-5 max-w-2xl text-lg leading-8 text-ink-500">
+                {preview.seoHero.heroDescription}
+              </p>
+              <div class="preview-cta-row mt-8 flex flex-col gap-3 sm:flex-row">
+                {
+                  primaryCtaHref && preview.seoHero.primaryCtaLabel && (
+                    <a class="focus-ring admin-button-primary" href={primaryCtaHref}>
+                      {preview.seoHero.primaryCtaLabel}
+                    </a>
+                  )
+                }
+                {
+                  secondaryCtaHref && preview.seoHero.secondaryCtaLabel && (
+                    <a class="focus-ring admin-button-secondary" href={secondaryCtaHref}>
+                      {preview.seoHero.secondaryCtaLabel}
+                    </a>
+                  )
+                }
+              </div>
+            </div>
+
+            <div class="min-h-72 rounded-[8px] border border-ink-900/10 bg-honey-50 p-5">
+              {
+                heroWarning ? (
+                  <div class="grid min-h-64 place-items-center rounded-[8px] border border-dashed border-honey-400 bg-white p-6 text-center">
+                    <div>
+                      <p class="text-sm font-semibold text-ink-900">
+                        Media chưa cấu hình hoặc không hợp lệ
+                      </p>
+                      <p class="mt-2 text-sm leading-6 text-ink-700">
+                        Kiểm tra lại Hero media trong editor trước khi publish.
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <img
+                      src={preview.seoHero.heroMediaRef}
+                      alt=""
+                      class="h-64 w-full rounded-[8px] object-cover"
+                      data-preview-media-image
+                    />
+                    <div
+                      class="hidden min-h-64 place-items-center rounded-[8px] border border-dashed border-honey-400 bg-white p-6 text-center"
+                      data-preview-media-fallback
+                    >
+                      <div>
+                        <p class="text-sm font-semibold text-ink-900">
+                          Media chưa cấu hình hoặc không hợp lệ
+                        </p>
+                        <p class="mt-2 text-sm leading-6 text-ink-700">
+                          Ảnh không tải được. Kiểm tra lại Hero media trong editor trước khi publish.
+                        </p>
+                      </div>
+                    </div>
+                  </>
+                )
+              }
+            </div>
+          </div>
+        </section>
+
+        <section class="bg-white px-4 py-8 sm:px-6 lg:px-8">
+          <div class="mx-auto w-full max-w-[1180px]">
+            <div class="rounded-[8px] border border-ink-900/10 bg-white p-5">
+              <p class="text-sm font-semibold text-ink-900">SEO preview</p>
+              <dl class="preview-field-grid mt-4 grid gap-4 text-sm leading-6 md:grid-cols-2">
+                <div>
+                  <dt class="font-semibold text-ink-900">Title</dt>
+                  <dd class="mt-1 text-ink-700">{preview.seoHero.seoTitle}</dd>
+                </div>
+                <div>
+                  <dt class="font-semibold text-ink-900">Meta description</dt>
+                  <dd class="mt-1 text-ink-700">{preview.seoHero.metaDescription}</dd>
+                </div>
+              </dl>
+            </div>
+          </div>
+        </section>
+
+        {
+          preview.sections.map((section) => {
+            const definition = preview.definitionsByKey.get(section.key);
+
+            if (!definition) {
+              return null;
+            }
+
+            return (
+              <section class="border-t border-ink-900/10 px-4 py-8 odd:bg-white even:bg-honey-50 sm:px-6 lg:px-8">
+                <div class="mx-auto w-full max-w-[1180px]">
+                  <div class="max-w-3xl">
+                    <p class="text-sm font-bold uppercase tracking-[0.16em] text-honey-600">
+                      {definition.label}
+                    </p>
+                    {definition.description && (
+                      <p class="mt-2 text-sm leading-6 text-ink-500">
+                        {definition.description}
+                      </p>
+                    )}
+                  </div>
+
+                  <dl class="preview-field-grid mt-6 grid gap-4 md:grid-cols-2">
+                    {definition.fields.map((field) => {
+                      const value = getFieldValue(section, field);
+                      const warning = getWarningFor(
+                        `sections.${section.key}.fields.${field.key}`,
+                      );
+
+                      return (
+                        <div class="rounded-[8px] border border-ink-900/10 bg-white p-4">
+                          <dt class="text-sm font-semibold text-ink-900">{field.label}</dt>
+                          <dd class="mt-2 text-sm leading-6 text-ink-700">
+                            {warning ? getWarningText(warning) : value || "Chưa nhập"}
+                          </dd>
+                        </div>
+                      );
+                    })}
+                  </dl>
+
+                  {
+                    section.items && section.items.length > 0 && (
+                      <div class="preview-item-grid mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                        {section.items.map((item) => {
+                          const itemDefinition = definition.items?.find(
+                            (candidate) => candidate.id === item.id,
+                          );
+
+                          return (
+                            <article class="rounded-[8px] border border-ink-900/10 bg-white p-4">
+                              <p class="text-sm font-semibold text-ink-900">
+                                {itemDefinition?.label ?? "Item"}
+                              </p>
+                              <dl class="mt-3 space-y-3">
+                                {(itemDefinition?.fields ?? []).map((field) => {
+                                  const warning = getWarningFor(
+                                    `sections.${section.key}.items.${item.id}.fields.${field.key}`,
+                                  );
+
+                                  return (
+                                    <div>
+                                      <dt class="text-xs font-semibold uppercase text-ink-500">
+                                        {field.label}
+                                      </dt>
+                                      <dd class="mt-1 text-sm leading-6 text-ink-700">
+                                        {warning
+                                          ? getWarningText(warning)
+                                          : item.fields[field.key] || "Chưa nhập"}
+                                      </dd>
+                                    </div>
+                                  );
+                                })}
+                              </dl>
+                            </article>
+                          );
+                        })}
+                      </div>
+                    )
+                  }
+                </div>
+              </section>
+            );
+          })
+        }
+      </article>
+    </div>
+  </div>
+</section>
+
+<style>
+  .page-draft-preview-frame {
+    inline-size: min(1180px, 100%);
+    transition: inline-size 160ms ease;
+  }
+
+  .page-draft-preview-frame[data-preview-size="mobile"] {
+    inline-size: min(390px, 100%);
+  }
+
+  .page-draft-preview-frame[data-preview-size="mobile"] .preview-hero-grid,
+  .page-draft-preview-frame[data-preview-size="mobile"] .preview-field-grid,
+  .page-draft-preview-frame[data-preview-size="mobile"] .preview-item-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .page-draft-preview-frame[data-preview-size="mobile"] .preview-cta-row {
+    flex-direction: column;
+  }
+
+  .page-draft-preview-frame[data-preview-size="mobile"] .preview-hero-title {
+    font-size: 1.875rem;
+    line-height: 1.2;
+  }
+</style>
+
+<script>
+  const previewRoot = document.querySelector("[data-page-draft-preview]");
+
+  if (previewRoot) {
+    const frame = previewRoot.querySelector("[data-preview-frame]");
+    const buttons = Array.from(
+      previewRoot.querySelectorAll("[data-preview-viewport]"),
+    );
+
+    buttons.forEach((button) => {
+      button.addEventListener("click", () => {
+        const size = button.getAttribute("data-preview-viewport") ?? "desktop";
+
+        frame?.setAttribute("data-preview-size", size);
+        buttons.forEach((candidate) => {
+          candidate.setAttribute(
+            "aria-pressed",
+            candidate === button ? "true" : "false",
+          );
+        });
+      });
+    });
+
+    previewRoot.querySelectorAll("[data-preview-media-image]").forEach((image) => {
+      image.addEventListener("error", () => {
+        const fallback = image.parentElement?.querySelector(
+          "[data-preview-media-fallback]",
+        );
+
+        image.classList.add("hidden");
+        fallback?.classList.remove("hidden");
+        fallback?.classList.add("grid");
+      });
+    });
+  }
+</script>

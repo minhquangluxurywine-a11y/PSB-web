@@ -1,0 +1,187 @@
+---
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import type {
+  LeadFilterOptions,
+  LeadStatusFilter,
+} from "@server/leads/leads.types";
+
+interface Props {
+  search: string;
+  status: LeadStatusFilter;
+  queue: string;
+  source: string;
+  field: string;
+  budget: string;
+  createdFrom: string;
+  createdTo: string;
+  filterOptions: LeadFilterOptions;
+  resultCount: number;
+  resetHref?: string;
+}
+
+const {
+  search,
+  status,
+  queue,
+  source,
+  field,
+  budget,
+  createdFrom,
+  createdTo,
+  filterOptions,
+  resultCount,
+  resetHref = "/admin/leads",
+} = Astro.props as Props;
+
+const statusFilters = [
+  { value: "all", label: "Tất cả" },
+  { value: "new", label: "Mới" },
+  { value: "contacted", label: "Đã liên hệ" },
+  { value: "consulting", label: "Đang tư vấn" },
+  { value: "won", label: "Đã chốt" },
+  { value: "unqualified", label: "Không phù hợp" },
+] as const satisfies readonly { value: LeadStatusFilter; label: string }[];
+---
+
+<AdminPanel as="section" labelledBy="lead-filters-title">
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <div>
+      <h2 id="lead-filters-title" class="text-base font-semibold text-ink-900">
+        Lọc lead
+      </h2>
+      <p class="mt-1 text-sm leading-6 text-ink-700">
+        Tìm theo thông tin liên hệ và lọc nhanh theo trạng thái, nguồn, lĩnh vực, ngân sách hoặc thời gian tạo.
+      </p>
+    </div>
+    <p class="text-sm font-semibold text-ink-700">{resultCount} kết quả</p>
+  </div>
+
+  <form
+    method="GET"
+    action="/admin/leads"
+    class="mt-5 grid gap-4 xl:grid-cols-[minmax(12rem,1fr)_minmax(10rem,14rem)_repeat(5,minmax(9rem,1fr))_auto_auto] xl:items-end"
+    data-lead-filter-form
+  >
+    {queue && <input type="hidden" name="queue" value={queue} />}
+
+    <label class="grid gap-2 text-sm font-semibold text-ink-700">
+      Tìm kiếm
+      <input
+        class="form-field"
+        type="search"
+        name="search"
+        value={search}
+        placeholder="Tên, điện thoại, email"
+      />
+    </label>
+
+    <label class="grid gap-2 text-sm font-semibold text-ink-700">
+      Trạng thái
+      <select class="form-field" name="status">
+        {statusFilters.map((filter) => (
+          <option value={filter.value} selected={filter.value === status}>
+            {filter.label}
+          </option>
+        ))}
+      </select>
+    </label>
+
+    <label class="grid gap-2 text-sm font-semibold text-ink-700">
+      Nguồn
+      <input
+        class="form-field"
+        type="text"
+        name="source"
+        value={source}
+        list="lead-source-options"
+      />
+    </label>
+
+    <label class="grid gap-2 text-sm font-semibold text-ink-700">
+      Lĩnh vực
+      <input
+        class="form-field"
+        type="text"
+        name="field"
+        value={field}
+        list="lead-field-options"
+      />
+    </label>
+
+    <label class="grid gap-2 text-sm font-semibold text-ink-700">
+      Ngân sách
+      <input
+        class="form-field"
+        type="text"
+        name="budget"
+        value={budget}
+        list="lead-budget-options"
+      />
+    </label>
+
+    <label class="grid gap-2 text-sm font-semibold text-ink-700">
+      Từ ngày
+      <input class="form-field" type="date" name="createdFrom" value={createdFrom} />
+    </label>
+
+    <label class="grid gap-2 text-sm font-semibold text-ink-700">
+      Đến ngày
+      <input class="form-field" type="date" name="createdTo" value={createdTo} />
+    </label>
+
+    <button type="submit" class="focus-ring admin-button-primary">
+      Áp dụng
+    </button>
+    <a href={resetHref} class="focus-ring admin-button-secondary text-center">
+      Reset
+    </a>
+
+    <datalist id="lead-source-options">
+      {filterOptions.sources.map((option) => <option value={option} />)}
+    </datalist>
+    <datalist id="lead-field-options">
+      {filterOptions.fields.map((option) => <option value={option} />)}
+    </datalist>
+    <datalist id="lead-budget-options">
+      {filterOptions.budgets.map((option) => <option value={option} />)}
+    </datalist>
+  </form>
+
+  <script>
+    for (const form of document.querySelectorAll("[data-lead-filter-form]")) {
+      if (!(form instanceof HTMLFormElement)) {
+        continue;
+      }
+
+      form.addEventListener("submit", () => {
+        const statusField = form.querySelector('[name="status"]');
+        const queueField = form.querySelector('input[type="hidden"][name="queue"]');
+
+        if (
+          statusField instanceof HTMLSelectElement &&
+          queueField instanceof HTMLInputElement &&
+          statusField.value !== "all"
+        ) {
+          queueField.disabled = true;
+        }
+
+        for (const element of Array.from(form.elements)) {
+          if (
+            !(element instanceof HTMLInputElement) &&
+            !(element instanceof HTMLSelectElement)
+          ) {
+            continue;
+          }
+
+          if (!element.name) {
+            continue;
+          }
+
+          if (!element.value.trim() || (element.name === "status" && element.value === "all")) {
+            element.disabled = true;
+          }
+        }
+      });
+    }
+  </script>
+</AdminPanel>

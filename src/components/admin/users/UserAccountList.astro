@@ -1,0 +1,117 @@
+---
+import AdminEmptyState from "@components/admin/common/AdminEmptyState.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import type {
+  DisableUserResult,
+  UpdateUserRoleResult,
+  UserAccountListItem,
+} from "@server/users/users.types";
+import { USER_ROLE_SCOPE } from "@server/users/users.types";
+import DisableUserForm from "./DisableUserForm.astro";
+import RoleAssignmentForm from "./RoleAssignmentForm.astro";
+import UserRoleBadge from "./UserRoleBadge.astro";
+import UserStatusBadge from "./UserStatusBadge.astro";
+
+interface Props {
+  accounts: UserAccountListItem[];
+  currentUserId: string;
+  disableResult?: DisableUserResult;
+  updateRoleResult?: UpdateUserRoleResult;
+}
+
+const { accounts, currentUserId, disableResult, updateRoleResult } = Astro.props;
+---
+
+<AdminPanel as="section" labelledBy="user-list-title">
+  <div class="mb-4 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+    <div>
+      <p class="text-sm font-semibold text-skyline-700">Quyền truy cập Admin Website</p>
+      <h2 id="user-list-title" class="mt-1 text-lg font-semibold text-ink-900">
+        Danh sách tài khoản
+      </h2>
+    </div>
+    <p class="text-sm text-ink-700">{accounts.length} tài khoản nội bộ</p>
+  </div>
+
+  {
+    accounts.length === 0 ? (
+      <AdminEmptyState>
+        Chưa có tài khoản nội bộ nào. Dùng form tạo tài khoản để cấp quyền Admin Website.
+      </AdminEmptyState>
+    ) : (
+      <div class="table-scroll">
+        <table class="min-w-full border-separate border-spacing-0 text-left text-sm">
+          <thead>
+            <tr class="bg-honey-50 text-xs uppercase tracking-[0.06em] text-ink-700">
+              <th class="rounded-l-md border-y border-l border-[#e5dac3] px-3 py-3 font-semibold">
+                Người dùng
+              </th>
+              <th class="border-y border-[#e5dac3] px-3 py-3 font-semibold">Vai trò</th>
+              <th class="border-y border-[#e5dac3] px-3 py-3 font-semibold">Trạng thái</th>
+              <th class="border-y border-[#e5dac3] px-3 py-3 font-semibold">
+                Cập nhật
+              </th>
+              <th class="rounded-r-md border-y border-r border-[#e5dac3] px-3 py-3 font-semibold">
+                Vô hiệu hóa
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {
+              accounts.map((account) => (
+                <tr class="align-top">
+                  <td class="border-b border-[#f0e6d2] px-3 py-4">
+                    <p class="font-semibold text-ink-900">{account.name}</p>
+                    <p class="mt-1 text-ink-700">{account.email}</p>
+                    <a
+                      href={`/admin/users/${account.id}`}
+                      class="focus-ring mt-3 inline-flex text-sm font-semibold text-skyline-700 underline-offset-4 hover:underline"
+                    >
+                      Mo chi tiet
+                    </a>
+                  </td>
+                  <td class="border-b border-[#f0e6d2] px-3 py-4">
+                    <UserRoleBadge role={account.role} />
+                    <p class="mt-2 max-w-xs text-xs leading-5 text-ink-700">
+                      {account.roleScope}
+                    </p>
+                    <RoleAssignmentForm account={account} result={updateRoleResult} />
+                  </td>
+                  <td class="border-b border-[#f0e6d2] px-3 py-4">
+                    <UserStatusBadge status={account.status} label={account.statusLabel} />
+                  </td>
+                  <td class="border-b border-[#f0e6d2] px-3 py-4 text-ink-700">
+                    {account.updatedAtLabel}
+                  </td>
+                  <td class="border-b border-[#f0e6d2] px-3 py-4">
+                    <DisableUserForm
+                      account={account}
+                      currentUserId={currentUserId}
+                      result={disableResult}
+                    />
+                  </td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+    )
+  }
+</AdminPanel>
+
+<script is:inline define:vars={{ roleScopes: USER_ROLE_SCOPE }}>
+  document.querySelectorAll("[data-role-assignment-form]").forEach((form) => {
+    const roleSelect = form.querySelector("[data-role-select]");
+    const roleHelp = form.querySelector("[data-role-help]");
+
+    if (roleSelect instanceof HTMLSelectElement && roleHelp) {
+      const updateRoleHelp = () => {
+        roleHelp.textContent = roleScopes[roleSelect.value] ?? "";
+      };
+
+      roleSelect.addEventListener("change", updateRoleHelp);
+      updateRoleHelp();
+    }
+  });
+</script>

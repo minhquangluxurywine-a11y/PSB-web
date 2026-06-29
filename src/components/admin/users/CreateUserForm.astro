@@ -1,0 +1,206 @@
+---
+import { actions } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import { ADMIN_ROLE_LABELS, ADMIN_ROLES } from "@server/auth/roles";
+import type {
+  CreateUserFieldErrors,
+  CreateUserFormValues,
+} from "@server/users/users.types";
+import { USER_ROLE_SCOPE } from "@server/users/users.types";
+
+type InputErrors = Partial<Record<keyof CreateUserFormValues | "temporaryPassword", string[]>>;
+
+interface Props {
+  values: CreateUserFormValues;
+  fieldErrors?: CreateUserFieldErrors;
+  inputErrors?: InputErrors;
+  formError?: string;
+  successMessage?: string;
+}
+
+const {
+  values,
+  fieldErrors = {},
+  inputErrors = {},
+  formError,
+  successMessage,
+} = Astro.props;
+
+function errorFor(field: keyof InputErrors) {
+  return fieldErrors[field as keyof CreateUserFieldErrors] ?? inputErrors[field]?.[0];
+}
+
+const roleError = errorFor("role");
+const nameError = errorFor("name");
+const emailError = errorFor("email");
+const passwordError = errorFor("temporaryPassword");
+const roleDescriptionIds = roleError
+  ? "create-user-role-help create-user-role-error"
+  : "create-user-role-help";
+const passwordDescriptionIds = passwordError
+  ? "create-user-password-help create-user-password-error"
+  : "create-user-password-help";
+---
+
+<AdminPanel
+  as="section"
+  labelledBy="create-user-title"
+>
+  <div class="mb-4">
+    <p class="text-sm font-semibold text-skyline-700">Cấp quyền nội bộ</p>
+    <h2 id="create-user-title" class="mt-1 text-lg font-semibold text-ink-900">
+      Tạo tài khoản
+    </h2>
+    <p class="mt-2 text-sm leading-6 text-ink-700">
+      Tạo tài khoản email/mật khẩu tạm thời cho người dùng Admin Website.
+    </p>
+  </div>
+
+  {
+    successMessage && (
+      <AdminInlineMessage variant="success" class="mb-4">
+        {successMessage}
+      </AdminInlineMessage>
+    )
+  }
+
+  {
+    formError && (
+      <AdminInlineMessage variant="danger" class="mb-4">
+        {formError}
+      </AdminInlineMessage>
+    )
+  }
+
+  <form method="POST" action={actions.users.createUser} class="grid gap-4 lg:grid-cols-2" novalidate>
+    <div>
+      <label for="create-user-name" class="mb-2 block text-sm font-medium text-ink-900">
+        Tên hiển thị
+      </label>
+      <input
+        id="create-user-name"
+        class="form-field"
+        type="text"
+        name="name"
+        value={values.name}
+        required
+        aria-invalid={nameError ? "true" : undefined}
+        aria-describedby={nameError ? "create-user-name-error" : undefined}
+      />
+      {
+        nameError && (
+          <p id="create-user-name-error" class="admin-field-message admin-field-message-error">
+            {nameError}
+          </p>
+        )
+      }
+    </div>
+
+    <div>
+      <label for="create-user-email" class="mb-2 block text-sm font-medium text-ink-900">
+        Email
+      </label>
+      <input
+        id="create-user-email"
+        class="form-field"
+        type="email"
+        name="email"
+        value={values.email}
+        autocomplete="off"
+        required
+        aria-invalid={emailError ? "true" : undefined}
+        aria-describedby={emailError ? "create-user-email-error" : undefined}
+      />
+      {
+        emailError && (
+          <p id="create-user-email-error" class="admin-field-message admin-field-message-error">
+            {emailError}
+          </p>
+        )
+      }
+    </div>
+
+    <div>
+      <label for="create-user-role" class="mb-2 block text-sm font-medium text-ink-900">
+        Vai trò
+      </label>
+      <select
+        id="create-user-role"
+        class="form-field"
+        name="role"
+        required
+        aria-invalid={roleError ? "true" : undefined}
+        aria-describedby={roleDescriptionIds}
+      >
+        {
+          ADMIN_ROLES.map((role) => (
+            <option value={role} selected={values.role === role}>
+              {ADMIN_ROLE_LABELS[role]}
+            </option>
+          ))
+        }
+      </select>
+      <p id="create-user-role-help" class="admin-field-help">
+        {USER_ROLE_SCOPE[values.role]}
+      </p>
+      {
+        roleError && (
+          <p id="create-user-role-error" class="admin-field-message admin-field-message-error">
+            {roleError}
+          </p>
+        )
+      }
+    </div>
+
+    <div>
+      <label for="create-user-password" class="mb-2 block text-sm font-medium text-ink-900">
+        Mật khẩu tạm thời
+      </label>
+      <input
+        id="create-user-password"
+        class="form-field"
+        type="password"
+        name="temporaryPassword"
+        autocomplete="new-password"
+        required
+        aria-invalid={passwordError ? "true" : undefined}
+        aria-describedby={passwordDescriptionIds}
+      />
+      <p id="create-user-password-help" class="admin-field-help">
+        Ít nhất 8 ký tự. Không hiển thị lại sau khi lưu.
+      </p>
+      {
+        passwordError && (
+          <p id="create-user-password-error" class="admin-field-message admin-field-message-error">
+            {passwordError}
+          </p>
+        )
+      }
+    </div>
+
+    <div class="lg:col-span-2">
+      <button
+        type="submit"
+        class="focus-ring admin-button-primary"
+      >
+        Tạo tài khoản
+      </button>
+    </div>
+  </form>
+
+  <script is:inline define:vars={{ roleScopes: USER_ROLE_SCOPE }}>
+    const roleSelect = document.getElementById("create-user-role");
+    const roleHelp = document.getElementById("create-user-role-help");
+
+    if (roleSelect instanceof HTMLSelectElement && roleHelp) {
+      const updateRoleHelp = () => {
+        roleHelp.textContent = roleScopes[roleSelect.value] ?? "";
+      };
+
+      roleSelect.addEventListener("change", updateRoleHelp);
+      updateRoleHelp();
+    }
+  </script>
+</AdminPanel>

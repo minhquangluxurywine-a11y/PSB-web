@@ -1,0 +1,17 @@
+---
+import AdminStatusBadge from "@components/admin/common/AdminStatusBadge.astro";
+import type { AdminRole } from "@server/auth/roles";
+import { getUserRoleLabel, USER_ROLE_SCOPE } from "@server/users/users.types";
+
+interface Props {
+  role: AdminRole;
+}
+
+const { role } = Astro.props;
+const label = getUserRoleLabel(role);
+const scope = USER_ROLE_SCOPE[role];
+---
+
+<AdminStatusBadge variant="neutral" title={scope}>
+  {label}
+</AdminStatusBadge>

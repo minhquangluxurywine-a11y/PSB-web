@@ -1,0 +1,24 @@
+---
+interface Props {
+  title: string;
+  description: string;
+  nextStep?: string;
+}
+
+const { title, description, nextStep } = Astro.props;
+---
+
+<section class="admin-panel admin-panel-spacious">
+  <p class="text-sm font-semibold text-skyline-700">Bề mặt quản trị</p>
+  <h2 class="mt-2 text-xl font-semibold text-ink-900">{title}</h2>
+  <p class="mt-3 max-w-3xl text-sm leading-6 text-ink-700">
+    {description}
+  </p>
+  {
+    nextStep && (
+      <p class="admin-inline-message admin-inline-message-info mt-4 max-w-3xl">
+        {nextStep}
+      </p>
+    )
+  }
+</section>

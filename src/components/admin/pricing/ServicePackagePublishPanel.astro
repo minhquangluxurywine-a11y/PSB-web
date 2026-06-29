@@ -1,0 +1,161 @@
+---
+import { actions } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminStatusBadge from "@components/admin/common/AdminStatusBadge.astro";
+import type {
+  ArchiveServicePackageResult,
+  PublishServicePackageResult,
+  ServicePackageListItem,
+} from "@server/pricing/pricing.types";
+
+interface Props {
+  item: ServicePackageListItem;
+  publishResult?: PublishServicePackageResult;
+  archiveResult?: ArchiveServicePackageResult;
+  formError?: string;
+}
+
+const {
+  item,
+  publishResult,
+  archiveResult,
+  formError,
+} = Astro.props as Props;
+const blockers = publishResult && !publishResult.success ? publishResult.blockers ?? [] : [];
+const publishSuccess =
+  publishResult && publishResult.success ? publishResult.message : undefined;
+const archiveSuccess =
+  archiveResult && archiveResult.success ? archiveResult.message : undefined;
+---
+
+<div class="rounded-[8px] border border-ink-900/10 bg-ink-50 p-4">
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <div>
+      <p class="text-sm font-semibold text-ink-900">Publish controls</p>
+      <p class="mt-1 text-sm leading-6 text-ink-700">
+        Public output uses the last published snapshot and filters out hidden or archived packages.
+      </p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <AdminStatusBadge variant={item.lifecycleVariant}>
+        {item.lifecycleLabel}
+      </AdminStatusBadge>
+      <AdminStatusBadge variant={item.statusVariant}>
+        {item.statusLabel}
+      </AdminStatusBadge>
+    </div>
+  </div>
+
+  {
+    publishSuccess && (
+      <AdminInlineMessage variant="success" class="mt-4">
+        {publishSuccess}
+      </AdminInlineMessage>
+    )
+  }
+
+  {
+    archiveSuccess && (
+      <AdminInlineMessage variant="success" class="mt-4">
+        {archiveSuccess}
+      </AdminInlineMessage>
+    )
+  }
+
+  {
+    formError && (
+      <AdminInlineMessage variant="danger" class="mt-4">
+        {formError}
+      </AdminInlineMessage>
+    )
+  }
+
+  {
+    blockers.length > 0 && (
+      <div class="mt-4 rounded-[8px] border border-red-200 bg-red-50 p-4">
+        <p class="text-sm font-semibold text-red-900">
+          Cannot publish this package yet.
+        </p>
+        <ul class="mt-3 space-y-2 text-sm text-red-900">
+          {blockers.map((blocker) => (
+            <li class="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
+              <span>
+                {blocker.label}: {blocker.message}
+              </span>
+              <a
+                class="focus-ring font-semibold text-red-900 underline underline-offset-4"
+                href={blocker.targetId}
+              >
+                Go to field
+              </a>
+            </li>
+          ))}
+        </ul>
+      </div>
+    )
+  }
+
+  <dl class="mt-4 grid gap-3 text-sm md:grid-cols-3">
+    <div>
+      <dt class="font-semibold text-ink-500">Updated</dt>
+      <dd class="mt-1 text-ink-900">{item.updatedAtLabel}</dd>
+    </div>
+    <div>
+      <dt class="font-semibold text-ink-500">Published</dt>
+      <dd class="mt-1 text-ink-900">{item.publishedAtLabel}</dd>
+    </div>
+    <div>
+      <dt class="font-semibold text-ink-500">Last editor</dt>
+      <dd class="mt-1 text-ink-900">
+        {item.updatedByName || item.updatedByEmail || item.updatedByUserId || "None"}
+      </dd>
+    </div>
+  </dl>
+
+  <div class="mt-4 flex flex-col gap-3 border-t border-ink-900/10 pt-4 sm:flex-row sm:items-center">
+    <form method="POST" action={actions.pricing.publishServicePackage}>
+      <input type="hidden" name="id" value={item.id} />
+      <button type="submit" class="focus-ring admin-button-primary">
+        Publish package
+      </button>
+    </form>
+
+    <form
+      method="POST"
+      action={actions.pricing.archiveServicePackage}
+      data-service-package-archive-form
+      data-package-name={item.name || item.id}
+    >
+      <input type="hidden" name="id" value={item.id} />
+      <button type="submit" class="focus-ring admin-button-secondary">
+        Archive
+      </button>
+    </form>
+  </div>
+
+  <script is:inline>
+    for (const form of document.querySelectorAll("[data-service-package-archive-form]")) {
+      if (!(form instanceof HTMLFormElement)) {
+        continue;
+      }
+
+      if (form.dataset.archiveBound === "true") {
+        continue;
+      }
+
+      form.dataset.archiveBound = "true";
+
+      form.addEventListener("submit", (event) => {
+        const packageName = form.dataset.packageName ?? "this package";
+        const confirmed = window.confirm(
+          `Archive ${packageName}? It will disappear from public package blocks after the archived snapshot is published.`,
+        );
+
+        if (!confirmed) {
+          event.preventDefault();
+        }
+      });
+    }
+  </script>
+</div>

@@ -1,0 +1,277 @@
+---
+import { BadgeCheck, CircleCheck, Clock, Sparkles, TrendingUp } from "@lucide/astro";
+import ActionLink from "@components/ActionLink.astro";
+import FaqAccordion from "@components/FaqAccordion.astro";
+import PageHero from "@components/PageHero.astro";
+import SampleWebsiteMedia from "@components/SampleWebsiteMedia.astro";
+import SectionHeader from "@components/SectionHeader.astro";
+import BaseLayout from "@layouts/BaseLayout.astro";
+import {
+  audiences,
+  benefits,
+  commitments,
+  faqs,
+  processSteps,
+  valueCards,
+} from "@data/content";
+import { getPublishedFixedPageContent } from "@server/content/public";
+import { getPublishedFaqsForPage } from "@server/faqs/public";
+import { getPublishedServicePackages } from "@server/pricing/public";
+import { getPublishedSampleWebsites } from "@server/samples/public";
+
+const pageContent = await getPublishedFixedPageContent("home");
+const publishedFaqModel = await getPublishedFaqsForPage("home");
+const publishedPackageModel = await getPublishedServicePackages();
+const publishedSampleModel = await getPublishedSampleWebsites();
+const publishedPackages = publishedPackageModel.packages;
+const publishedSamples = publishedSampleModel.items;
+const hero = pageContent!.seoHero;
+const section = (key: string) => pageContent!.sectionsByKey.get(key);
+const hasSection = (key: string) => pageContent!.sectionsByKey.has(key);
+const sectionField = (key: string, fieldKey: string, fallback = "") =>
+  section(key)?.fields[fieldKey]?.trim() || fallback;
+const sectionItems = (key: string) => section(key)?.items ?? [];
+const featuredSampleItems = sectionItems("featured-samples");
+const audienceCards = sectionItems("audience-group").length > 0
+  ? sectionItems("audience-group").map((item, index) => ({
+      title: item.fields.title || audiences[index]?.title || item.id,
+      description: item.fields.description || audiences[index]?.description || "",
+      signal: audiences[index]?.signal ?? item.fields.title?.slice(0, 2) ?? "",
+    }))
+  : audiences;
+const benefitItems = sectionItems("benefits").length > 0
+  ? sectionItems("benefits")
+      .map((item) => item.fields.title || item.fields.description)
+      .filter(Boolean)
+  : benefits;
+const processItems = sectionItems("process").length > 0
+  ? sectionItems("process").map((item, index) => ({
+      title: item.fields.title || processSteps[index]?.title || item.id,
+      text: item.fields.description || processSteps[index]?.text || "",
+    }))
+  : processSteps;
+const valueItems = sectionItems("psb-values").length > 0
+  ? sectionItems("psb-values").map((item, index) => ({
+      title: item.fields.title || valueCards[index]?.title || item.id,
+      quote: valueCards[index]?.quote ?? item.fields.description ?? "",
+      text: item.fields.description || valueCards[index]?.text || "",
+    }))
+  : valueCards;
+const commitmentItems = sectionItems("commitments").length > 0
+  ? sectionItems("commitments")
+      .map((item) => item.fields.title || item.fields.description)
+      .filter(Boolean)
+  : commitments;
+const fallbackFaqItems = sectionItems("faq").length > 0
+  ? sectionItems("faq").map((item, index) => ({
+      question: item.fields.title || faqs[index]?.question || item.id,
+      answer: item.fields.description || faqs[index]?.answer || "",
+    }))
+  : faqs;
+const faqItems = publishedFaqModel.source === "published"
+  ? publishedFaqModel.items
+  : fallbackFaqItems;
+const packageCards = publishedPackages;
+const packageCtaHref = (item: (typeof packageCards)[number]) =>
+  item.ctaHref?.trim() || "/lien-he";
+const packageCtaLabel = (item: (typeof packageCards)[number]) =>
+  item.ctaLabel?.trim() || "Nhận tư vấn";
+const featuredSampleCards = featuredSampleItems.length > 0
+  ? publishedSamples.slice(0, 3).map((sample, index) => {
+      const override = featuredSampleItems[index];
+
+      return {
+        ...sample,
+        name: override?.fields.title || sample.name,
+        caption: override?.fields.description || sample.caption,
+      };
+    })
+  : publishedSamples.slice(0, 3);
+---
+
+<BaseLayout title={hero.seoTitle} description={hero.metaDescription}>
+  <PageHero
+    eyebrow={hero.heroEyebrow}
+    title={hero.heroTitle}
+    description={hero.heroDescription}
+    primaryHref={hero.primaryCtaHref}
+    primaryLabel={hero.primaryCtaLabel}
+    secondaryHref={hero.secondaryCtaHref}
+    secondaryLabel={hero.secondaryCtaLabel}
+    imageSrc={hero.heroMediaRef || undefined}
+    imageCaption="Placeholder: chuyên gia sử dụng website cá nhân trên laptop, tablet và mobile"
+  />
+
+  {hasSection("audience-group") && (
+  <section class="section-tight bg-white">
+    <div class="container-page">
+      <SectionHeader eyebrow={sectionField("audience-group", "title", "Khách hàng của PSB")} title="Dành cho những người cần uy tín trước khi khách hàng ra quyết định" />
+      <div class="mt-9 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        {audienceCards.map((item) => (
+          <article class="rounded-[8px] border border-ink-900/10 bg-honey-50 p-5">
+            <span class="mb-5 grid size-12 place-items-center rounded-[8px] bg-white text-sm font-black text-honey-600">{item.signal}</span>
+            <h3 class="text-xl font-extrabold text-ink-900">{item.title}</h3>
+            <p class="mt-3 text-sm leading-6 text-ink-500">{item.description}</p>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+  )}
+
+  {hasSection("benefits") && (
+  <section class="section-tight">
+    <div class="container-page grid gap-10 lg:grid-cols-[0.9fr_1.1fr] lg:items-center">
+      <SectionHeader
+        eyebrow={sectionField("benefits", "title", "Vì sao cần website personal branding")}
+        title="Khách hàng tin bạn nhanh hơn khi mọi bằng chứng năng lực nằm ở một nơi"
+        description="Website cá nhân không chỉ để giới thiệu. Nó là nền tảng giúp khách hàng hiểu chuyên môn, dịch vụ, câu chuyện và cách liên hệ với bạn."
+      />
+      <div class="grid gap-4 sm:grid-cols-2">
+        {benefitItems.map((item) => (
+          <div class="flex gap-3 rounded-[8px] border border-ink-900/10 bg-white p-5 shadow-sm">
+            <CircleCheck class="mt-1 shrink-0 text-mint-600" size={20} />
+            <p class="font-semibold leading-7 text-ink-700">{item}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  </section>
+  )}
+
+  {hasSection("service-packages") && packageCards.length > 0 && (
+  <section id="bang-gia" class="section-band bg-white">
+    <div class="container-page">
+      <SectionHeader
+        align="center"
+        title={sectionField("service-packages", "title", "4 gói dịch vụ theo từng giai đoạn phát triển của bạn")}
+        description={sectionField("service-packages", "description")}
+      />
+      <div class="mt-10 grid gap-5 lg:grid-cols-4">
+        {packageCards.map((item) => (
+          <article class={`rounded-[8px] border p-5 shadow-sm ${item.highlighted ? "border-honey-400 bg-honey-50" : "border-ink-900/10 bg-white"}`}>
+            {item.highlighted && <p class="mb-4 inline-flex rounded-full bg-ink-900 px-3 py-1 text-xs font-bold text-white">Khuyến nghị</p>}
+            <h3 class="text-2xl font-black text-ink-900">{item.name}</h3>
+            <p class="mt-1 text-sm font-semibold text-honey-600">{item.audience}</p>
+            <p class="mt-5 text-4xl font-black text-ink-900">{item.price}</p>
+            <p class="mt-4 min-h-20 text-sm leading-6 text-ink-500">{item.description}</p>
+            <ul class="mt-5 grid gap-2">
+              {item.features.map((feature) => (
+                <li class="flex items-center gap-2 text-sm font-semibold text-ink-700"><BadgeCheck size={17} class="text-mint-600" />{feature}</li>
+              ))}
+            </ul>
+            <ActionLink href={packageCtaHref(item)} variant={item.highlighted ? "primary" : "outline"} class="mt-6 w-full">{packageCtaLabel(item)}</ActionLink>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+  )}
+
+  {hasSection("process") && (
+  <section class="section-tight">
+    <div class="container-page">
+      <SectionHeader eyebrow="Quy trình" title={sectionField("process", "title", "5 bước để có website thương hiệu cá nhân")} />
+      <div class="mt-9 grid gap-4 md:grid-cols-5">
+        {processItems.map((step, index) => (
+          <article class="rounded-[8px] border border-ink-900/10 bg-white p-5 shadow-sm">
+            <span class="mb-5 grid size-10 place-items-center rounded-[8px] bg-honey-100 text-sm font-black text-ink-900">{index + 1}</span>
+            <h3 class="font-extrabold text-ink-900">{step.title}</h3>
+            <p class="mt-2 text-sm leading-6 text-ink-500">{step.text}</p>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+  )}
+
+  {hasSection("featured-samples") && featuredSampleCards.length > 0 && (
+  <section class="section-tight bg-white">
+    <div class="container-page">
+      <div class="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
+        <SectionHeader
+          eyebrow="Website mẫu"
+          title={sectionField("featured-samples", "title", "Mẫu theo ngành nghề để khách hàng dễ hình dung")}
+          description={sectionField("featured-samples", "description")}
+        />
+        <ActionLink href="/website-mau" variant="outline">Xem thư viện mẫu</ActionLink>
+      </div>
+      <div class="mt-9 grid gap-5 md:grid-cols-3">
+        {featuredSampleCards.map((item) => (
+          <article class="rounded-[8px] border border-ink-900/10 bg-white p-4 shadow-sm">
+            <SampleWebsiteMedia
+              src={item.thumbnailRef || item.desktopImageRef}
+              alt={item.name}
+              caption={item.caption}
+              class="min-h-[17rem]"
+            />
+            <div class="pt-5">
+              <p class="text-sm font-bold text-honey-600">{item.industry}</p>
+              <h3 class="mt-1 text-xl font-extrabold text-ink-900">{item.name}</h3>
+              <p class="mt-2 text-sm font-semibold text-ink-500">{item.priceFrom}</p>
+            </div>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+  )}
+
+  {hasSection("psb-values") && (
+  <section class="section-band">
+    <div class="container-page">
+      <SectionHeader align="center" eyebrow="Giá trị PSB mang lại" title={sectionField("psb-values", "title", "Một hệ thống giúp chuyên gia được tin tưởng, được tìm thấy và được lựa chọn")} />
+      <div class="mt-10 grid gap-5 lg:grid-cols-3">
+        {valueItems.map((item) => (
+          <article class="rounded-[8px] border border-ink-900/10 bg-white p-6 shadow-sm">
+            <Sparkles class="text-honey-600" size={28} />
+            <h3 class="mt-5 text-2xl font-extrabold text-ink-900">{item.title}</h3>
+            <p class="mt-4 font-semibold leading-7 text-ink-700">"{item.quote}"</p>
+            <p class="mt-4 leading-7 text-ink-500">{item.text}</p>
+          </article>
+        ))}
+      </div>
+      {hasSection("commitments") && (
+      <div class="mt-8 rounded-[8px] border border-honey-200 bg-honey-50 p-6">
+        <h3 class="text-xl font-extrabold text-ink-900">{sectionField("commitments", "title", "Cam kết của PSB")}</h3>
+        <div class="mt-5 grid gap-3 md:grid-cols-5">
+          {commitmentItems.map((item) => (
+            <p class="flex gap-2 text-sm font-semibold leading-6 text-ink-700"><CircleCheck class="mt-0.5 shrink-0 text-mint-600" size={17} />{item}</p>
+          ))}
+        </div>
+      </div>
+      )}
+    </div>
+  </section>
+  )}
+
+  {hasSection("final-cta") && (
+  <section class="section-band bg-ink-900 text-white">
+    <div class="container-page grid gap-8 lg:grid-cols-[1.1fr_0.9fr] lg:items-center">
+      <div>
+        <p class="mb-4 text-sm font-bold uppercase tracking-[0.16em] text-honey-200">Bắt đầu từ một cuộc trò chuyện</p>
+        <h2 class="text-balance text-3xl font-black leading-tight md:text-5xl">{sectionField("final-cta", "title", "Mỗi chuyên gia đều xứng đáng có một thương hiệu cá nhân chuyên nghiệp")}</h2>
+        <p class="mt-5 max-w-2xl text-lg leading-8 text-white/72">{sectionField("final-cta", "description", "Đội ngũ PSB sẽ tư vấn miễn phí để giúp bạn lựa chọn giải pháp phù hợp với mục tiêu và ngân sách hiện tại.")}</p>
+        <div class="mt-8 flex flex-col gap-3 sm:flex-row">
+          <ActionLink href={sectionField("final-cta", "primaryCtaHref", "/lien-he")} variant="secondary">{sectionField("final-cta", "primaryCtaLabel", "Đặt lịch tư vấn miễn phí")}</ActionLink>
+          <ActionLink href="/website-mau" variant="outline" class="border-white/20 bg-white/8 text-white hover:bg-white/15">Xem website mẫu</ActionLink>
+        </div>
+      </div>
+      <div class="grid gap-3 rounded-[8px] border border-white/12 bg-white/8 p-5">
+        <p class="flex items-center gap-3 text-white/82"><Clock size={19} class="text-honey-200" />Thời gian tư vấn: 30 - 60 phút</p>
+        <p class="flex items-center gap-3 text-white/82"><TrendingUp size={19} class="text-honey-200" />Miễn phí đánh giá hiện trạng thương hiệu cá nhân</p>
+        <p class="flex items-center gap-3 text-white/82"><BadgeCheck size={19} class="text-honey-200" />Miễn phí đề xuất website phù hợp với ngành nghề</p>
+      </div>
+    </div>
+  </section>
+  )}
+
+  {hasSection("faq") && faqItems.length > 0 && (
+  <section class="section-tight bg-white">
+    <div class="container-page grid gap-8 lg:grid-cols-[0.85fr_1.15fr]">
+      <SectionHeader eyebrow="Câu hỏi nhanh" title={sectionField("faq", "title", "Những điều khách hàng thường hỏi trước khi bắt đầu")} />
+      <FaqAccordion items={faqItems} />
+    </div>
+  </section>
+  )}
+</BaseLayout>

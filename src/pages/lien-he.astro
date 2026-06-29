@@ -1,0 +1,223 @@
+---
+import { Clock, Mail, MessageCircle, Phone, Rocket, Share2, Target, Users } from "@lucide/astro";
+import ActionLink from "@components/ActionLink.astro";
+import ContactForm from "@components/ContactForm.astro";
+import FaqAccordion from "@components/FaqAccordion.astro";
+import PageHero from "@components/PageHero.astro";
+import SectionHeader from "@components/SectionHeader.astro";
+import BaseLayout from "@layouts/BaseLayout.astro";
+import { faqs } from "@data/content";
+import { getPublishedFixedPageContent } from "@server/content/public";
+import { getPublishedFaqsForPage } from "@server/faqs/public";
+import { getPublishedGlobalSettings } from "@server/settings/queries";
+
+const pageContent = await getPublishedFixedPageContent("lien-he");
+const publishedFaqModel = await getPublishedFaqsForPage("lien-he");
+const hero = pageContent!.seoHero;
+const section = (key: string) => pageContent!.sectionsByKey.get(key);
+const hasSection = (key: string) => pageContent!.sectionsByKey.has(key);
+const sectionField = (key: string, fieldKey: string, fallback = "") =>
+  section(key)?.fields[fieldKey]?.trim() || fallback;
+const sectionItems = (key: string) => section(key)?.items ?? [];
+const sectionItemField = (
+  sectionKey: string,
+  itemId: string,
+  fieldKey: string,
+  fallback = "",
+) =>
+  sectionItems(sectionKey).find((item) => item.id === itemId)?.fields[fieldKey]?.trim() ||
+  fallback;
+const publicSettings = await getPublishedGlobalSettings();
+const phoneHref = `tel:${publicSettings.hotline.replace(/\s+/g, "")}`;
+const consultationBenefitFallbacks = [
+  { title: "Tư vấn miễn phí", text: "Xác định gói dịch vụ phù hợp.", icon: Target },
+  { title: "Đánh giá hiện trạng", text: "Website và thương hiệu cá nhân hiện tại.", icon: Users },
+  { title: "Đề xuất giải pháp", text: "Lộ trình triển khai phù hợp ngân sách.", icon: Rocket },
+  { title: "Đồng hành", text: "Hỗ trợ trong suốt quá trình triển khai.", icon: MessageCircle },
+];
+const consultationBenefitCards = sectionItems("consultation-benefits").length > 0
+  ? sectionItems("consultation-benefits").map((item, index) => ({
+      title: item.fields.title || consultationBenefitFallbacks[index]?.title || item.id,
+      text: item.fields.description || consultationBenefitFallbacks[index]?.text || "",
+      icon: consultationBenefitFallbacks[index]?.icon ?? Target,
+    }))
+  : consultationBenefitFallbacks;
+const quickContactCards = [
+  {
+    title: sectionItemField("quick-contact", "hotline", "title", "Hotline"),
+    text: sectionItemField("quick-contact", "hotline", "description", publicSettings.hotline),
+    cta: "Gọi ngay",
+    href: phoneHref,
+    icon: Phone,
+  },
+  ...(publicSettings.zaloUrl
+    ? [
+        {
+          title: "Zalo",
+          text: "Chat trực tiếp với PSB",
+          cta: "Chat Zalo",
+          href: publicSettings.zaloUrl,
+          icon: MessageCircle,
+        },
+      ]
+    : []),
+  ...(publicSettings.facebookUrl
+    ? [
+        {
+          title: "Facebook",
+          text: "Xem dự án và kiến thức mới nhất",
+          cta: "Theo dõi Fanpage",
+          href: publicSettings.facebookUrl,
+          icon: Share2,
+        },
+      ]
+    : []),
+  {
+    title: sectionItemField("quick-contact", "email", "title", "Email"),
+    text: sectionItemField("quick-contact", "email", "description", publicSettings.email),
+    cta: "Gửi Email",
+    href: `mailto:${publicSettings.email}`,
+    icon: Mail,
+  },
+];
+const workingHourFallbacks = [
+  {
+    title: "Giờ làm việc",
+    text: publicSettings.workingHours,
+    icon: Clock,
+  },
+  {
+    title: "Hỗ trợ trực tuyến",
+    text: publicSettings.onlineSupportHours,
+    icon: MessageCircle,
+  },
+  {
+    title: "Cam kết phản hồi",
+    text: publicSettings.responseCommitment,
+    icon: Mail,
+  },
+];
+const workingHourCards = sectionItems("working-hours").length > 0
+  ? [
+      ...sectionItems("working-hours").map((item, index) => ({
+        title: item.fields.title || workingHourFallbacks[index]?.title || item.id,
+        text: item.fields.description || workingHourFallbacks[index]?.text || "",
+        icon: workingHourFallbacks[index]?.icon ?? Clock,
+      })),
+      ...workingHourFallbacks.slice(sectionItems("working-hours").length),
+    ]
+  : workingHourFallbacks;
+const fallbackContactFaqs = sectionItems("faq").length > 0
+  ? sectionItems("faq").map((item, index) => ({
+      question: item.fields.title || faqs[index]?.question || item.id,
+      answer: item.fields.description || faqs[index]?.answer || "",
+    }))
+  : faqs;
+const contactFaqs = publishedFaqModel.source === "published"
+  ? publishedFaqModel.items
+  : fallbackContactFaqs;
+---
+
+<BaseLayout
+  title={hero.seoTitle}
+  description={hero.metaDescription}
+  settings={publicSettings}
+>
+  <PageHero
+    eyebrow={hero.heroEyebrow}
+    title={hero.heroTitle}
+    description={hero.heroDescription}
+    primaryHref={hero.primaryCtaHref}
+    primaryLabel={hero.primaryCtaLabel}
+    secondaryHref={hero.secondaryCtaHref}
+    secondaryLabel={hero.secondaryCtaLabel}
+    imageSrc={hero.heroMediaRef || undefined}
+    imageCaption="Placeholder: Founder đang tư vấn khách hàng"
+  />
+
+  {hasSection("consultation-benefits") && (
+  <section class="section-tight bg-white">
+    <div class="container-page">
+      <SectionHeader align="center" title={sectionField("consultation-benefits", "title", "Bạn sẽ nhận được gì?")} />
+      <div class="mt-9 grid gap-5 md:grid-cols-2 lg:grid-cols-4">
+        {consultationBenefitCards.map(({ title, text, icon: Icon }) => (
+          <article class="rounded-[8px] border border-ink-900/10 bg-honey-50 p-5">
+            <Icon class="text-honey-600" size={28} />
+            <h3 class="mt-5 text-xl font-extrabold text-ink-900">{title}</h3>
+            <p class="mt-3 text-sm leading-6 text-ink-500">{text}</p>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+  )}
+
+  {hasSection("contact-form") && (
+  <section id="form-tu-van" class="section-band">
+    <div class="container-page grid gap-10 lg:grid-cols-[0.82fr_1.18fr] lg:items-start">
+      <div>
+        <SectionHeader title={sectionField("contact-form", "title", "Đăng Ký Tư Vấn Miễn Phí")} description={sectionField("contact-form", "description", "Điền thông tin dưới đây, đội ngũ PSB sẽ liên hệ trong vòng 24 giờ làm việc.")} />
+        <div class="mt-6 rounded-[8px] border border-honey-200 bg-honey-50 p-5">
+          <p class="font-bold text-ink-900">Cam kết phản hồi</p>
+          <p class="mt-2 text-sm leading-6 text-ink-500">{publicSettings.responseCommitment}</p>
+        </div>
+      </div>
+      <ContactForm />
+    </div>
+  </section>
+  )}
+
+  {hasSection("quick-contact") && (
+  <section class="section-tight bg-white">
+    <div class="container-page">
+      <SectionHeader eyebrow="Liên hệ nhanh" title={sectionField("quick-contact", "title", "Chọn kênh phù hợp nhất với bạn")} />
+      <div class="mt-8 grid gap-5 md:grid-cols-2 lg:grid-cols-4">
+        {quickContactCards.map(({ title, text, cta, href, icon: Icon }) => (
+          <article class="rounded-[8px] border border-ink-900/10 bg-white p-5 shadow-sm">
+            <Icon class="text-honey-600" size={28} />
+            <h3 class="mt-5 text-xl font-extrabold text-ink-900">{title}</h3>
+            <p class="mt-2 min-h-12 text-sm leading-6 text-ink-500">{text}</p>
+            <ActionLink href={href} variant="outline" class="mt-4 w-full">{cta}</ActionLink>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+  )}
+
+  {hasSection("working-hours") && (
+  <section class="section-tight">
+    <div class="container-page grid gap-5 md:grid-cols-3">
+      {workingHourCards.map(({ title, text, icon: Icon }) => (
+        <article class="rounded-[8px] border border-ink-900/10 bg-white p-5 shadow-sm">
+          <Icon class="text-honey-600" size={28} />
+          <h3 class="mt-5 text-xl font-extrabold text-ink-900">{title}</h3>
+          <p class="mt-3 text-ink-500">{text}</p>
+        </article>
+      ))}
+    </div>
+  </section>
+  )}
+
+  {hasSection("faq") && contactFaqs.length > 0 && (
+  <section class="section-tight bg-white">
+    <div class="container-page grid gap-8 lg:grid-cols-[0.85fr_1.15fr]">
+      <SectionHeader eyebrow="FAQ" title={sectionField("faq", "title", "Một vài câu hỏi trước khi để lại thông tin")} />
+      <FaqAccordion items={contactFaqs} />
+    </div>
+  </section>
+  )}
+
+  {hasSection("final-cta") && (
+  <section class="section-band bg-ink-900 text-white">
+    <div class="container-page text-center">
+      <h2 class="mx-auto max-w-4xl text-balance text-3xl font-black leading-tight md:text-5xl">{sectionField("final-cta", "title", "Hành Trình Xây Dựng Thương Hiệu Cá Nhân Bắt Đầu Từ Một Cuộc Trò Chuyện")}</h2>
+      <p class="mx-auto mt-5 max-w-2xl text-lg leading-8 text-white/72">{sectionField("final-cta", "description", "Đừng để khách hàng tiềm năng bỏ lỡ bạn chỉ vì chưa có một hệ thống thể hiện giá trị chuyên nghiệp.")}</p>
+      <div class="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+        <ActionLink href={sectionField("final-cta", "primaryCtaHref", "#form-tu-van")} variant="secondary">{sectionField("final-cta", "primaryCtaLabel", "Đăng ký tư vấn")}</ActionLink>
+        <ActionLink href="/website-mau" variant="outline" class="border-white/20 bg-white/8 text-white hover:bg-white/15">Xem Website Mẫu</ActionLink>
+      </div>
+    </div>
+  </section>
+  )}
+</BaseLayout>

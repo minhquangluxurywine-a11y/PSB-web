@@ -1,0 +1,95 @@
+---
+import { actions } from "astro:actions";
+
+import { ADMIN_ROLE_LABELS, ADMIN_ROLES } from "@server/auth/roles";
+import type {
+  UpdateUserRoleResult,
+  UserAccountListItem,
+} from "@server/users/users.types";
+import { USER_ROLE_SCOPE } from "@server/users/users.types";
+
+interface Props {
+  account: UserAccountListItem;
+  result?: UpdateUserRoleResult;
+}
+
+const { account, result } = Astro.props;
+const isTargetResult = result && result.userId === account.id;
+const selectedRole =
+  isTargetResult && !result.success && result.role ? result.role : account.role;
+const fieldError =
+  isTargetResult && !result.success ? result.fieldErrors?.role : undefined;
+const formError = isTargetResult && !result.success ? result.formError : undefined;
+const successMessage = isTargetResult && result.success ? result.message : undefined;
+const roleSelectId = `role-select-${account.id}`;
+const roleHelpId = `${roleSelectId}-help`;
+const roleMessageId = `${roleSelectId}-message`;
+const roleDescriptionIds = fieldError || formError || successMessage
+  ? `${roleHelpId} ${roleMessageId}`
+  : roleHelpId;
+---
+
+<form
+  method="POST"
+  action={actions.users.updateUserRole}
+  class="mt-3 min-w-56 space-y-2"
+  data-role-assignment-form
+  novalidate
+>
+  <input type="hidden" name="userId" value={account.id} />
+
+  <label for={roleSelectId} class="block text-xs font-semibold text-ink-900">
+    Vai trò của {account.email}
+  </label>
+  <select
+    id={roleSelectId}
+    class="form-field min-h-10 py-2 text-sm"
+    name="role"
+    required
+    aria-invalid={fieldError || formError ? "true" : undefined}
+    aria-describedby={roleDescriptionIds}
+    data-role-select
+  >
+    {
+      ADMIN_ROLES.map((role) => (
+        <option value={role} selected={selectedRole === role}>
+          {ADMIN_ROLE_LABELS[role]}
+        </option>
+      ))
+    }
+  </select>
+  <p id={roleHelpId} class="text-xs leading-5 text-ink-700" data-role-help>
+    {USER_ROLE_SCOPE[selectedRole]}
+  </p>
+
+  {
+    account.status === "disabled" && (
+      <p class="text-xs leading-5 text-ink-700">
+        Tài khoản đã vô hiệu hóa vẫn không thể đăng nhập cho tới khi được kích hoạt lại.
+      </p>
+    )
+  }
+
+  {
+    (fieldError || formError || successMessage) && (
+      <p
+        id={roleMessageId}
+        class:list={[
+          "admin-field-message",
+          successMessage ? "admin-field-message-success" : "admin-field-message-error",
+        ]}
+      >
+        {successMessage || fieldError || formError}
+      </p>
+    )
+  }
+
+  <button
+    type="submit"
+    class="focus-ring admin-button-primary min-h-10 px-3 py-2"
+    aria-label={`Cập nhật vai trò ${account.email}`}
+    data-role-submit
+  >
+    Lưu vai trò
+  </button>
+</form>

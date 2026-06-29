@@ -1,0 +1,129 @@
+---
+import { actions } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import type {
+  UpdateUserStatusFieldErrors,
+  UpdateUserStatusFormValues,
+  UpdateUserStatusResult,
+  UserAccountDetail,
+} from "@server/users/users.types";
+
+interface Props {
+  account: UserAccountDetail;
+  currentUserId: string;
+  values: UpdateUserStatusFormValues;
+  fieldErrors?: UpdateUserStatusFieldErrors;
+  formError?: string;
+  result?: UpdateUserStatusResult;
+}
+
+const {
+  account,
+  currentUserId,
+  values,
+  fieldErrors = {},
+  formError,
+  result,
+} = Astro.props;
+const isSelf = account.id === currentUserId;
+const successMessage = result?.success ? result.message : undefined;
+const formatDateTimeLocal = (value: Date | string | null | undefined) => {
+  if (!value) {
+    return "";
+  }
+
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return typeof value === "string" ? value.slice(0, 16) : "";
+  }
+
+  const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  return localDate.toISOString().slice(0, 16);
+};
+const currentBanExpires = values.banExpires
+  ? formatDateTimeLocal(values.banExpires)
+  : account.banExpires
+    ? formatDateTimeLocal(account.banExpires)
+    : "";
+---
+
+<AdminPanel as="section" labelledBy="user-status-title">
+  <div class="mb-4">
+    <p class="text-sm font-semibold text-skyline-700">Trang thai</p>
+    <h2 id="user-status-title" class="mt-1 text-lg font-semibold text-ink-900">
+      Kiem soat dang nhap
+    </h2>
+    <p class="mt-2 text-sm leading-6 text-ink-700">
+      Dang hoat dong cho phep dang nhap binh thuong. Tam vo hieu hoa khoa dang nhap den thoi diem het han. Da vo hieu hoa khoa dang nhap cho den khi Admin kich hoat lai.
+      Moi thay doi nguy hiem cho {account.email} se thu hoi phien hien tai cua tai khoan muc tieu.
+    </p>
+  </div>
+
+  {successMessage && <AdminInlineMessage variant="success" class="mb-4">{successMessage}</AdminInlineMessage>}
+  {formError && <AdminInlineMessage variant="danger" class="mb-4">{formError}</AdminInlineMessage>}
+  {isSelf && <AdminInlineMessage variant="warning" class="mb-4">Khong the vo hieu hoa chinh ban tu man hinh nay.</AdminInlineMessage>}
+
+  <form method="POST" action={actions.users.updateUserStatus} class="grid gap-4 md:grid-cols-3" novalidate>
+    <input type="hidden" name="userId" value={account.id} />
+
+    <div>
+      <label for="status-select" class="mb-2 block text-sm font-medium text-ink-900">
+        Trang thai
+      </label>
+      <select
+        id="status-select"
+        class="form-field"
+        name="status"
+        required
+        aria-invalid={fieldErrors.status ? "true" : undefined}
+        aria-describedby={fieldErrors.status ? "status-select-error" : undefined}
+      >
+        <option value="active" selected={values.status === "active"}>Dang hoat dong</option>
+        <option value="temporary_disabled" selected={values.status === "temporary_disabled"}>Tam vo hieu hoa</option>
+        <option value="disabled" selected={values.status === "disabled"}>Da vo hieu hoa</option>
+      </select>
+      {fieldErrors.status && <p id="status-select-error" class="admin-field-message admin-field-message-error">{fieldErrors.status}</p>}
+    </div>
+
+    <div>
+      <label for="ban-expires" class="mb-2 block text-sm font-medium text-ink-900">
+        Het han tam vo hieu hoa
+      </label>
+      <input
+        id="ban-expires"
+        class="form-field"
+        type="datetime-local"
+        name="banExpires"
+        value={currentBanExpires}
+        aria-invalid={fieldErrors.banExpires ? "true" : undefined}
+        aria-describedby={fieldErrors.banExpires ? "ban-expires-error" : undefined}
+      />
+      {fieldErrors.banExpires && <p id="ban-expires-error" class="admin-field-message admin-field-message-error">{fieldErrors.banExpires}</p>}
+    </div>
+
+    <div>
+      <label for="status-confirmation" class="mb-2 block text-sm font-medium text-ink-900">
+        Xac nhan email {account.email} khi vo hieu hoa
+      </label>
+      <input
+        id="status-confirmation"
+        class="form-field"
+        type="email"
+        name="confirmation"
+        value={values.confirmation}
+        autocomplete="off"
+        aria-invalid={fieldErrors.confirmation ? "true" : undefined}
+        aria-describedby={fieldErrors.confirmation ? "status-confirmation-error" : undefined}
+      />
+      {fieldErrors.confirmation && <p id="status-confirmation-error" class="admin-field-message admin-field-message-error">{fieldErrors.confirmation}</p>}
+    </div>
+
+    <div class="md:col-span-3">
+      <button type="submit" class="focus-ring admin-button-danger">
+        Luu trang thai cho {account.email}
+      </button>
+    </div>
+  </form>
+</AdminPanel>

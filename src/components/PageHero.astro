@@ -1,0 +1,59 @@
+---
+import ActionLink from "@components/ActionLink.astro";
+import ImagePlaceholder from "@components/ImagePlaceholder.astro";
+
+interface Props {
+  eyebrow?: string;
+  title: string;
+  description: string;
+  primaryHref?: string;
+  primaryLabel?: string;
+  secondaryHref?: string;
+  secondaryLabel?: string;
+  imageSrc?: string;
+  imageAlt?: string;
+  imageCaption?: string;
+}
+
+const {
+  eyebrow,
+  title,
+  description,
+  primaryHref,
+  primaryLabel,
+  secondaryHref,
+  secondaryLabel,
+  imageSrc,
+  imageAlt,
+  imageCaption,
+} = Astro.props;
+---
+
+<section class="section-band overflow-hidden">
+  <div class="container-page grid items-center gap-10 lg:grid-cols-[1.02fr_0.98fr]">
+    <div>
+      {eyebrow && <p class="mb-4 text-sm font-bold uppercase tracking-[0.16em] text-honey-600">{eyebrow}</p>}
+      <h1 class="max-w-4xl text-balance text-4xl font-black leading-[1.04] text-ink-900 md:text-6xl">{title}</h1>
+      <p class="mt-5 max-w-2xl text-lg leading-8 text-ink-500">{description}</p>
+      {(primaryHref || secondaryHref) && (
+        <div class="mt-8 flex flex-col gap-3 sm:flex-row">
+          {primaryHref && primaryLabel && <ActionLink href={primaryHref}>{primaryLabel}</ActionLink>}
+          {secondaryHref && secondaryLabel && <ActionLink href={secondaryHref} variant="outline">{secondaryLabel}</ActionLink>}
+        </div>
+      )}
+    </div>
+    {
+      imageSrc ? (
+        <img
+          src={imageSrc}
+          alt={imageAlt ?? title}
+          class="min-h-[22rem] rounded-[8px] border border-ink-900/10 object-cover shadow-sm lg:min-h-[30rem]"
+          loading="eager"
+        />
+      ) : (
+        imageCaption && <ImagePlaceholder caption={imageCaption} class="min-h-[22rem] lg:min-h-[30rem]" />
+      )
+    }
+  </div>
+</section>
+

@@ -1,0 +1,56 @@
+---
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPageHeader from "@components/admin/common/AdminPageHeader.astro";
+import KnowledgeArticlePreview from "@components/admin/knowledge/KnowledgeArticlePreview.astro";
+import AdminShell from "@components/admin/layout/AdminShell.astro";
+import { requireRole } from "@server/auth/guards";
+import { CONTENT_ADMIN_ROLES } from "@server/auth/permissions";
+import { getKnowledgeArticleDraftById } from "@server/knowledge/queries";
+
+export const prerender = false;
+
+const session = await requireRole(CONTENT_ADMIN_ROLES, Astro.request.headers);
+const id = Astro.params.id ?? "";
+const article = id ? await getKnowledgeArticleDraftById({ id }) : null;
+
+if (!article) {
+  Astro.response.status = 404;
+}
+---
+
+<AdminShell
+  session={session}
+  title={article ? `Preview ${article.title}` : "Knowledge preview not found"}
+  currentPath="/admin/knowledge"
+>
+  <div class="space-y-6">
+    <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+      <AdminPageHeader
+        eyebrow="Knowledge"
+        title={article ? "Preview article draft" : "Preview not found"}
+        description={article
+          ? "Review saved draft content in an authenticated Admin context. This preview does not publish or change public content."
+          : "This saved article draft could not be found."}
+        level="h1"
+      />
+      <div class="flex flex-wrap gap-2">
+        <a href="/admin/knowledge" class="focus-ring admin-button-secondary">
+          Article list
+        </a>
+        {article && (
+          <a href={`/admin/knowledge/${article.id}`} class="focus-ring admin-button-primary">
+            Edit article
+          </a>
+        )}
+      </div>
+    </div>
+
+    {article ? (
+      <KnowledgeArticlePreview article={article} />
+    ) : (
+      <AdminInlineMessage variant="warning">
+        No saved knowledge article draft matches this preview URL.
+      </AdminInlineMessage>
+    )}
+  </div>
+</AdminShell>

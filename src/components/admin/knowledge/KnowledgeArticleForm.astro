@@ -1,0 +1,379 @@
+---
+import { actions } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminStatusBadge from "@components/admin/common/AdminStatusBadge.astro";
+import MediaPickerDialog from "@components/admin/media/MediaPickerDialog.astro";
+import type {
+  KnowledgeArticleDraftValues,
+  KnowledgeArticleFieldErrors,
+  KnowledgeCategoryOption,
+} from "@server/knowledge/knowledge.types";
+import { KNOWLEDGE_ARTICLE_IMAGE_MEDIA_EXTENSIONS } from "@server/knowledge/schemas";
+import type { MediaAssetListItem } from "@server/media/media.types";
+
+type InputErrors = Partial<Record<keyof KnowledgeArticleDraftValues, string[]>>;
+
+interface Props {
+  values: KnowledgeArticleDraftValues;
+  categoryOptions: KnowledgeCategoryOption[];
+  title: string;
+  description?: string;
+  fieldErrors?: KnowledgeArticleFieldErrors;
+  inputErrors?: InputErrors;
+  formError?: string;
+  successMessage?: string;
+  startsDirty?: boolean;
+  mediaPickerItems?: MediaAssetListItem[];
+}
+
+const {
+  values,
+  categoryOptions,
+  title,
+  description,
+  fieldErrors = {},
+  inputErrors = {},
+  formError,
+  successMessage,
+  startsDirty = false,
+  mediaPickerItems = [],
+} = Astro.props as Props;
+
+function errorFor(field: keyof KnowledgeArticleDraftValues) {
+  return fieldErrors[field] ?? inputErrors[field]?.[0];
+}
+
+const formId = values.id ? `knowledge-article-${values.id}` : "knowledge-article-new";
+const selectedCategoryIsMissing =
+  Boolean(values.categoryId) &&
+  !categoryOptions.some((category) => category.id === values.categoryId);
+const statusLabel =
+  values.status === "published"
+    ? "Công khai"
+    : values.status === "hidden"
+    ? "Hidden"
+    : values.status === "archived"
+      ? "Archived"
+      : "Draft";
+const dirtyStateLabel = startsDirty ? "Unsaved changes" : "Clean";
+const dirtyStateVariantClass = startsDirty
+  ? "admin-status-badge-warning"
+  : "admin-status-badge-neutral";
+---
+
+<form
+  method="POST"
+  action={actions.knowledge.saveKnowledgeArticleDraft}
+  class="space-y-6"
+  novalidate
+  data-knowledge-article-draft-form
+  data-knowledge-article-starts-dirty={startsDirty ? "true" : "false"}
+>
+  <input type="hidden" name="_knowledgeArticleAction" value="save-draft" />
+  <input type="hidden" name="status" value="draft" />
+  {values.id && <input type="hidden" name="id" value={values.id} />}
+
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <div>
+      <h2 class="text-base font-semibold text-ink-900">{title}</h2>
+      {description && <p class="mt-1 text-sm leading-6 text-ink-700">{description}</p>}
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <AdminStatusBadge variant="info">{statusLabel}</AdminStatusBadge>
+      <span
+        class={`admin-status-badge ${dirtyStateVariantClass}`}
+        data-knowledge-article-dirty-state
+      >
+        {dirtyStateLabel}
+      </span>
+    </div>
+  </div>
+
+  {
+    successMessage && (
+      <AdminInlineMessage variant="success">
+        {successMessage}
+      </AdminInlineMessage>
+    )
+  }
+
+  {
+    formError && (
+      <AdminInlineMessage variant="danger">
+        {formError}
+      </AdminInlineMessage>
+    )
+  }
+
+  <section aria-labelledby={`${formId}-basics-title`} class="space-y-4">
+    <h3 id={`${formId}-basics-title`} class="text-sm font-semibold text-ink-900">
+      Article basics
+    </h3>
+    <div class="grid gap-4 lg:grid-cols-2">
+      <div>
+        <label for={`${formId}-title`} class="mb-2 block text-sm font-medium text-ink-900">
+          Title <span class="text-danger-700">*</span>
+        </label>
+        <input
+          id={`${formId}-title`}
+          class="form-field"
+          type="text"
+          name="title"
+          value={values.title}
+          maxlength="160"
+          aria-invalid={Boolean(errorFor("title")) ? "true" : undefined}
+          data-knowledge-article-title
+        />
+        {errorFor("title") && <p class="admin-field-message admin-field-message-error">{errorFor("title")}</p>}
+      </div>
+
+      <div>
+        <label for={`${formId}-slug`} class="mb-2 block text-sm font-medium text-ink-900">
+          Slug <span class="text-danger-700">*</span>
+        </label>
+        <input
+          id={`${formId}-slug`}
+          class="form-field"
+          type="text"
+          name="slug"
+          value={values.slug}
+          maxlength="160"
+          aria-invalid={Boolean(errorFor("slug")) ? "true" : undefined}
+          data-knowledge-article-slug
+        />
+        {errorFor("slug") && <p class="admin-field-message admin-field-message-error">{errorFor("slug")}</p>}
+      </div>
+
+      <div>
+        <label for={`${formId}-categoryId`} class="mb-2 block text-sm font-medium text-ink-900">
+          Category <span class="text-danger-700">*</span>
+        </label>
+        <select
+          id={`${formId}-categoryId`}
+          class="form-field"
+          name="categoryId"
+          aria-invalid={Boolean(errorFor("categoryId")) ? "true" : undefined}
+        >
+          <option value="" selected={!values.categoryId}>Choose category</option>
+          {
+            selectedCategoryIsMissing && (
+              <option value={values.categoryId} selected>
+                Current category unavailable
+              </option>
+            )
+          }
+          {categoryOptions.map((category) => (
+            <option value={category.id} selected={values.categoryId === category.id}>
+              {category.name}{category.visibility === "hidden" ? " (hidden)" : ""}
+              {category.visibility === "archived" ? " (archived)" : ""}
+            </option>
+          ))}
+        </select>
+        {errorFor("categoryId") && <p class="admin-field-message admin-field-message-error">{errorFor("categoryId")}</p>}
+      </div>
+
+      <div>
+        <label for={`${formId}-featuredImageRef`} class="mb-2 block text-sm font-medium text-ink-900">
+          Featured image <span class="text-danger-700">*</span>
+        </label>
+        <input
+          id={`${formId}-featuredImageRef`}
+          class="form-field"
+          type="text"
+          name="featuredImageRef"
+          value={values.featuredImageRef}
+          maxlength="2048"
+          aria-invalid={Boolean(errorFor("featuredImageRef")) ? "true" : undefined}
+        />
+        <MediaPickerDialog
+          items={mediaPickerItems}
+          targetInputId={`${formId}-featuredImageRef`}
+          targetFieldName="featuredImageRef"
+          allowedMediaKinds={["image"]}
+          allowedExtensions={KNOWLEDGE_ARTICLE_IMAGE_MEDIA_EXTENSIONS}
+        />
+        <p class="admin-field-help">Use a site-root path or http(s) image URL. ICO and PDF are not article images.</p>
+        {errorFor("featuredImageRef") && <p class="admin-field-message admin-field-message-error">{errorFor("featuredImageRef")}</p>}
+      </div>
+
+      <div class="lg:col-span-2">
+        <label for={`${formId}-excerpt`} class="mb-2 block text-sm font-medium text-ink-900">
+          Excerpt <span class="text-danger-700">*</span>
+        </label>
+        <textarea
+          id={`${formId}-excerpt`}
+          class="form-field min-h-28"
+          name="excerpt"
+          maxlength="600"
+          aria-invalid={Boolean(errorFor("excerpt")) ? "true" : undefined}
+        >{values.excerpt}</textarea>
+        {errorFor("excerpt") && <p class="admin-field-message admin-field-message-error">{errorFor("excerpt")}</p>}
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby={`${formId}-content-title`} class="space-y-4">
+    <h3 id={`${formId}-content-title`} class="text-sm font-semibold text-ink-900">
+      Content
+    </h3>
+    <div>
+      <label for={`${formId}-content`} class="mb-2 block text-sm font-medium text-ink-900">
+        Article body <span class="text-danger-700">*</span>
+      </label>
+      <textarea
+        id={`${formId}-content`}
+        class="form-field min-h-[22rem]"
+        name="content"
+        maxlength="50000"
+        aria-invalid={Boolean(errorFor("content")) ? "true" : undefined}
+      >{values.content}</textarea>
+      {errorFor("content") && <p class="admin-field-message admin-field-message-error">{errorFor("content")}</p>}
+    </div>
+  </section>
+
+  <section aria-labelledby={`${formId}-seo-title`} class="space-y-4">
+    <h3 id={`${formId}-seo-title`} class="text-sm font-semibold text-ink-900">
+      SEO
+    </h3>
+    <div class="grid gap-4 lg:grid-cols-2">
+      <div>
+        <label for={`${formId}-seoTitle`} class="mb-2 block text-sm font-medium text-ink-900">
+          SEO title <span class="text-danger-700">*</span>
+        </label>
+        <input
+          id={`${formId}-seoTitle`}
+          class="form-field"
+          type="text"
+          name="seoTitle"
+          value={values.seoTitle}
+          maxlength="120"
+          aria-invalid={Boolean(errorFor("seoTitle")) ? "true" : undefined}
+        />
+        {errorFor("seoTitle") && <p class="admin-field-message admin-field-message-error">{errorFor("seoTitle")}</p>}
+      </div>
+
+      <div>
+        <label for={`${formId}-metaDescription`} class="mb-2 block text-sm font-medium text-ink-900">
+          Meta description <span class="text-danger-700">*</span>
+        </label>
+        <textarea
+          id={`${formId}-metaDescription`}
+          class="form-field min-h-28"
+          name="metaDescription"
+          maxlength="300"
+          aria-invalid={Boolean(errorFor("metaDescription")) ? "true" : undefined}
+        >{values.metaDescription}</textarea>
+        {errorFor("metaDescription") && <p class="admin-field-message admin-field-message-error">{errorFor("metaDescription")}</p>}
+      </div>
+    </div>
+  </section>
+
+  <div class="flex flex-col gap-3 border-t border-ink-900/10 pt-5 sm:flex-row sm:items-center">
+    <button type="submit" class="focus-ring admin-button-primary">
+      Save draft
+    </button>
+    <p class="text-sm leading-6 text-ink-700">
+      Saving stores a private draft. Use Preview & publish to update public content.
+    </p>
+  </div>
+</form>
+
+<script is:inline>
+  const slugifyKnowledgeArticle = (value) =>
+    value
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/\u0111/g, "d")
+      .replace(/\u0110/g, "d")
+      .toLocaleLowerCase("vi-VN")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .replace(/-{2,}/g, "-");
+
+  const serializeKnowledgeArticleForm = (form) =>
+    JSON.stringify(Array.from(new FormData(form).entries()));
+
+  for (const form of document.querySelectorAll("[data-knowledge-article-draft-form]")) {
+    if (!(form instanceof HTMLFormElement)) {
+      continue;
+    }
+
+    const titleInput = form.querySelector("[data-knowledge-article-title]");
+    const slugInput = form.querySelector("[data-knowledge-article-slug]");
+    const dirtyState = form.querySelector("[data-knowledge-article-dirty-state]");
+    const startsDirty = form.dataset.knowledgeArticleStartsDirty === "true";
+    let slugTouched = slugInput instanceof HTMLInputElement && slugInput.value.trim().length > 0;
+    let initialState = serializeKnowledgeArticleForm(form);
+    let dirty = false;
+
+    const beforeUnloadHandler = (event) => {
+      if (!dirty) {
+        return;
+      }
+
+      event.preventDefault();
+      event.returnValue = "";
+    };
+
+    const setDirty = (nextDirty) => {
+      dirty = nextDirty;
+
+      if (dirtyState instanceof HTMLElement) {
+        dirtyState.textContent = dirty ? "Unsaved changes" : "Clean";
+        dirtyState.classList.toggle("admin-status-badge-warning", dirty);
+        dirtyState.classList.toggle("admin-status-badge-neutral", !dirty);
+      }
+
+      if (dirty) {
+        window.addEventListener("beforeunload", beforeUnloadHandler);
+      } else {
+        window.removeEventListener("beforeunload", beforeUnloadHandler);
+      }
+    };
+
+    const updateDirty = () => {
+      setDirty(serializeKnowledgeArticleForm(form) !== initialState);
+    };
+
+    setDirty(startsDirty);
+
+    if (titleInput instanceof HTMLInputElement && slugInput instanceof HTMLInputElement) {
+      slugInput.addEventListener("input", () => {
+        slugTouched = slugInput.value.trim().length > 0;
+      });
+
+      titleInput.addEventListener("input", () => {
+        if (!slugTouched) {
+          slugInput.value = slugifyKnowledgeArticle(titleInput.value);
+        }
+      });
+    }
+
+    form.addEventListener("input", updateDirty);
+    form.addEventListener("change", updateDirty);
+    form.addEventListener("submit", () => {
+      initialState = serializeKnowledgeArticleForm(form);
+      setDirty(false);
+    });
+
+    document.addEventListener("click", (event) => {
+      if (!dirty) {
+        return;
+      }
+
+      const target = event.target;
+      const link = target instanceof Element ? target.closest("a[href]") : null;
+
+      if (!(link instanceof HTMLAnchorElement) || link.target === "_blank") {
+        return;
+      }
+
+      const confirmed = window.confirm("You have unsaved article changes. Leave this page?");
+
+      if (!confirmed) {
+        event.preventDefault();
+      }
+    }, true);
+  }
+</script>

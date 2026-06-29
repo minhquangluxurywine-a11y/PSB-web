@@ -1,0 +1,193 @@
+---
+import { actions } from "astro:actions";
+
+import AdminEmptyState from "@components/admin/common/AdminEmptyState.astro";
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import AdminStatusBadge from "@components/admin/common/AdminStatusBadge.astro";
+import type {
+  ArchiveKnowledgeCategoryResult,
+  KnowledgeCategoryFieldErrors,
+  KnowledgeCategoryListItem,
+  SaveKnowledgeCategoryResult,
+} from "@server/knowledge/knowledge.types";
+import KnowledgeCategoryForm from "./KnowledgeCategoryForm.astro";
+
+type InputErrors = Partial<Record<string, string[]>>;
+
+interface Props {
+  categories: KnowledgeCategoryListItem[];
+  saveResult?: SaveKnowledgeCategoryResult;
+  saveInputErrors?: InputErrors;
+  saveDisplayOrderInputValue?: string;
+  archiveResult?: ArchiveKnowledgeCategoryResult;
+  archiveFormError?: string;
+  isFiltered?: boolean;
+  activeFilterLabel?: string;
+  resetHref?: string;
+}
+
+const {
+  categories,
+  saveResult,
+  saveInputErrors = {},
+  saveDisplayOrderInputValue,
+  archiveResult,
+  archiveFormError,
+  isFiltered = false,
+  activeFilterLabel = "selected",
+  resetHref = "/admin/knowledge",
+} = Astro.props as Props;
+
+const globalArchiveFeedback = archiveResult
+  ? {
+      variant: archiveResult.success ? ("success" as const) : ("danger" as const),
+      message: archiveResult.message ?? archiveResult.formError,
+    }
+  : archiveFormError
+    ? {
+        variant: "danger" as const,
+        message: archiveFormError,
+      }
+    : undefined;
+
+function saveResultFor(item: KnowledgeCategoryListItem) {
+  return saveResult?.values.id === item.id ? saveResult : undefined;
+}
+
+function archiveResultFor(item: KnowledgeCategoryListItem) {
+  return archiveResult?.values?.id === item.id ? archiveResult : undefined;
+}
+---
+
+<AdminPanel as="section" labelledBy="knowledge-category-list-title" spacious>
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <div>
+      <h2 id="knowledge-category-list-title" class="text-base font-semibold text-ink-900">
+        Knowledge categories
+      </h2>
+      <p class="mt-1 text-sm leading-6 text-ink-700">
+        Manage category names, slugs, visibility and article-editor options.
+      </p>
+    </div>
+    <AdminStatusBadge variant="neutral">
+      {categories.length} categories
+    </AdminStatusBadge>
+  </div>
+
+  {
+    globalArchiveFeedback?.message && (
+      <AdminInlineMessage variant={globalArchiveFeedback.variant} class="mt-4">
+        {globalArchiveFeedback.message}
+      </AdminInlineMessage>
+    )
+  }
+
+  {
+    categories.length === 0 ? (
+      <AdminEmptyState class="mt-5">
+        {isFiltered ? (
+          <span>
+            No knowledge categories match {activeFilterLabel}.{" "}
+            <a class="font-semibold text-skyline-700 underline" href={resetHref}>
+              Reset
+            </a>
+          </span>
+        ) : (
+          "No knowledge categories yet. Create the first category above."
+        )}
+      </AdminEmptyState>
+    ) : (
+      <div class="mt-6 grid gap-6">
+        {categories.map((item) => {
+          const itemSaveResult = saveResultFor(item);
+          const itemArchiveResult = archiveResultFor(item);
+          const values = itemSaveResult && !itemSaveResult.success
+            ? itemSaveResult.values
+            : item;
+          const fieldErrors: KnowledgeCategoryFieldErrors =
+            itemSaveResult && !itemSaveResult.success
+              ? itemSaveResult.fieldErrors ?? {}
+              : {};
+
+          return (
+            <article class="rounded-[8px] border border-ink-900/10 bg-white p-5">
+              <div class="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">
+                    {item.slug}
+                  </p>
+                  <h3 class="mt-1 text-xl font-semibold text-ink-900">
+                    {item.name}
+                  </h3>
+                  <p class="mt-1 text-sm text-ink-600">
+                    Updated {item.updatedAtLabel}
+                  </p>
+                </div>
+                <AdminStatusBadge variant={item.statusVariant}>
+                  {item.statusLabel}
+                </AdminStatusBadge>
+              </div>
+
+              <div class="grid gap-5 xl:grid-cols-[minmax(0,1fr)_16rem]">
+                <KnowledgeCategoryForm
+                  values={values}
+                  title="Edit category"
+                  fieldErrors={fieldErrors}
+                  inputErrors={itemSaveResult ? saveInputErrors : {}}
+                  formError={itemSaveResult && !itemSaveResult.success ? itemSaveResult.formError : undefined}
+                  successMessage={itemSaveResult?.success ? itemSaveResult.message : undefined}
+                  displayOrderInputValue={itemSaveResult ? saveDisplayOrderInputValue : undefined}
+                />
+                <div class="border-t border-ink-900/10 pt-4 xl:border-l xl:border-t-0 xl:pl-5 xl:pt-0">
+                  <h4 class="text-sm font-semibold text-ink-900">Archive</h4>
+                  <p class="mt-2 text-sm leading-6 text-ink-700">
+                    Archiving removes this category from editor defaults and public filters after save.
+                  </p>
+                  {
+                    itemArchiveResult && !itemArchiveResult.success && (
+                      <AdminInlineMessage variant="danger" class="mt-3">
+                        {itemArchiveResult.formError}
+                      </AdminInlineMessage>
+                    )
+                  }
+                  <form
+                    method="POST"
+                    action={actions.knowledge.archiveKnowledgeCategory}
+                    class="mt-4"
+                    data-knowledge-category-archive-form
+                    data-category-name={item.name}
+                  >
+                    <input type="hidden" name="id" value={item.id} />
+                    <button type="submit" class="focus-ring admin-button-danger w-full">
+                      Archive category
+                    </button>
+                  </form>
+                </div>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    )
+  }
+</AdminPanel>
+
+<script is:inline>
+  for (const form of document.querySelectorAll("[data-knowledge-category-archive-form]")) {
+    if (!(form instanceof HTMLFormElement)) {
+      continue;
+    }
+
+    form.addEventListener("submit", (event) => {
+      const categoryName = form.dataset.categoryName ?? "this category";
+      const confirmed = window.confirm(
+        `Archive ${categoryName}? Published articles must be moved first.`,
+      );
+
+      if (!confirmed) {
+        event.preventDefault();
+      }
+    });
+  }
+</script>

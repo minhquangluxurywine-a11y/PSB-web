@@ -1,0 +1,91 @@
+---
+import { actions } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import type {
+  UpdateUserProfileFieldErrors,
+  UpdateUserProfileFormValues,
+  UpdateUserProfileResult,
+  UserAccountDetail,
+} from "@server/users/users.types";
+
+type InputErrors = Partial<Record<keyof UpdateUserProfileFormValues, string[]>>;
+
+interface Props {
+  account: UserAccountDetail;
+  values: UpdateUserProfileFormValues;
+  fieldErrors?: UpdateUserProfileFieldErrors;
+  inputErrors?: InputErrors;
+  formError?: string;
+  result?: UpdateUserProfileResult;
+}
+
+const {
+  account,
+  values,
+  fieldErrors = {},
+  inputErrors = {},
+  formError,
+  result,
+} = Astro.props;
+const nameError = fieldErrors.name ?? inputErrors.name?.[0];
+const emailError = fieldErrors.email ?? inputErrors.email?.[0];
+const successMessage = result?.success ? result.message : undefined;
+---
+
+<AdminPanel as="section" labelledBy="user-profile-title">
+  <div class="mb-4">
+    <p class="text-sm font-semibold text-skyline-700">Ho so</p>
+    <h2 id="user-profile-title" class="mt-1 text-lg font-semibold text-ink-900">
+      Thong tin tai khoan
+    </h2>
+  </div>
+
+  {successMessage && <AdminInlineMessage variant="success" class="mb-4">{successMessage}</AdminInlineMessage>}
+  {formError && <AdminInlineMessage variant="danger" class="mb-4">{formError}</AdminInlineMessage>}
+
+  <form method="POST" action={actions.users.updateUserProfile} class="grid gap-4 md:grid-cols-2" novalidate>
+    <input type="hidden" name="userId" value={account.id} />
+
+    <div>
+      <label for="profile-name" class="mb-2 block text-sm font-medium text-ink-900">
+        Ten hien thi
+      </label>
+      <input
+        id="profile-name"
+        class="form-field"
+        type="text"
+        name="name"
+        value={values.name}
+        required
+        aria-invalid={nameError ? "true" : undefined}
+        aria-describedby={nameError ? "profile-name-error" : undefined}
+      />
+      {nameError && <p id="profile-name-error" class="admin-field-message admin-field-message-error">{nameError}</p>}
+    </div>
+
+    <div>
+      <label for="profile-email" class="mb-2 block text-sm font-medium text-ink-900">
+        Email
+      </label>
+      <input
+        id="profile-email"
+        class="form-field"
+        type="email"
+        name="email"
+        value={values.email}
+        required
+        aria-invalid={emailError ? "true" : undefined}
+        aria-describedby={emailError ? "profile-email-error" : undefined}
+      />
+      {emailError && <p id="profile-email-error" class="admin-field-message admin-field-message-error">{emailError}</p>}
+    </div>
+
+    <div class="md:col-span-2">
+      <button type="submit" class="focus-ring admin-button-primary">
+        Luu ho so
+      </button>
+    </div>
+  </form>
+</AdminPanel>

@@ -1,0 +1,77 @@
+---
+import ActionLink from "@components/ActionLink.astro";
+import BaseLayout from "@layouts/BaseLayout.astro";
+import { getPublicKnowledgeArticleBySlug } from "@server/knowledge/public";
+
+export const prerender = false;
+
+const slug = Astro.params.slug ?? "";
+const article = await getPublicKnowledgeArticleBySlug(slug);
+
+if (!article) {
+  Astro.response.status = 404;
+}
+
+const paragraphs = article
+  ? article.content
+      .split(/\n{2,}/)
+      .map((paragraph) => paragraph.trim())
+      .filter(Boolean)
+  : [];
+---
+
+<BaseLayout
+  title={article?.seoTitle ?? "Không tìm thấy bài viết"}
+  description={article?.metaDescription ?? "Bài viết không tồn tại hoặc chưa được công khai."}
+>
+  {article ? (
+    <article class="section-band">
+      <div class="container-page max-w-4xl">
+        <p class="text-sm font-bold uppercase tracking-[0.16em] text-honey-600">
+          {article.categoryName}
+        </p>
+        <h1 class="mt-4 text-balance text-4xl font-black leading-tight text-ink-900 md:text-6xl">
+          {article.title}
+        </h1>
+        <p class="mt-5 text-lg leading-8 text-ink-600">{article.excerpt}</p>
+        <p class="mt-4 text-sm font-semibold text-ink-500">
+          Cập nhật {article.publishedAt.toLocaleDateString("vi-VN")}
+        </p>
+
+        {article.featuredImageRef && (
+          <img
+            src={article.featuredImageRef}
+            alt=""
+            class="mt-8 max-h-[32rem] w-full rounded-[8px] border border-ink-900/10 object-cover shadow-sm"
+            loading="eager"
+          />
+        )}
+
+        <div class="mt-10 space-y-6 text-lg leading-9 text-ink-800">
+          {paragraphs.map((paragraph) => <p>{paragraph}</p>)}
+        </div>
+
+        <div class="mt-10 border-t border-ink-900/10 pt-6">
+          <ActionLink href="/kien-thuc" variant="ghost" class="px-0">
+            Quay lại thư viện kiến thức
+          </ActionLink>
+        </div>
+      </div>
+    </article>
+  ) : (
+    <section class="section-band">
+      <div class="container-page max-w-3xl text-center">
+        <p class="text-sm font-bold uppercase tracking-[0.16em] text-honey-600">
+          Knowledge
+        </p>
+        <h1 class="mt-4 text-4xl font-black text-ink-900">Không tìm thấy bài viết</h1>
+        <p class="mt-4 text-lg leading-8 text-ink-600">
+          Bài viết này không tồn tại hoặc chưa được công khai.
+        </p>
+        <ActionLink href="/kien-thuc" class="mt-8">
+          Về thư viện kiến thức
+        </ActionLink>
+      </div>
+    </section>
+  )}
+</BaseLayout>

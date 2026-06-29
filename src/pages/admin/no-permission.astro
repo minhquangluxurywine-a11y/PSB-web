@@ -1,0 +1,55 @@
+---
+import AdminPagePlaceholder from "@components/admin/common/AdminPagePlaceholder.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import AdminShell from "@components/admin/layout/AdminShell.astro";
+import AdminLayout from "@layouts/AdminLayout.astro";
+import { requireUser } from "@server/auth/guards";
+import { parseAdminRole, type SessionWithRole } from "@server/auth/roles";
+import type { CurrentSession } from "@server/auth/session";
+
+export const prerender = false;
+
+const session = await requireUser(Astro.request.headers);
+const role = parseAdminRole((session.user as { role?: unknown }).role);
+const sessionWithRole = role ? (session as SessionWithRole<CurrentSession>) : null;
+---
+
+{
+  sessionWithRole ? (
+    <AdminShell
+      session={sessionWithRole}
+      title="Không có quyền truy cập"
+      currentPath={Astro.url.pathname}
+      description="Bề mặt này không khả dụng với vai trò hiện tại"
+    >
+      <AdminPagePlaceholder
+        title="Không có quyền truy cập"
+        description="Vai trò hiện tại không được phép mở khu vực này. Bạn có thể quay lại Tổng quan hoặc liên hệ Admin nếu cần được cấp quyền."
+        nextStep="Không có dữ liệu bị giới hạn nào được tải trên màn hình này."
+      />
+    </AdminShell>
+  ) : (
+    <AdminLayout
+      title="Không có quyền truy cập | PSB Admin"
+      description="Bề mặt này không khả dụng với tài khoản hiện tại"
+    >
+      <main class="flex min-h-screen items-center justify-center px-4 py-10">
+        <AdminPanel as="section" spacious class="w-full max-w-xl">
+          <p class="text-sm font-semibold text-skyline-700">PSB Admin</p>
+          <h1 class="mt-2 text-xl font-semibold text-ink-900">Không có quyền truy cập</h1>
+          <p class="mt-3 text-sm leading-6 text-ink-700">
+            Tài khoản hiện tại chưa có vai trò quản trị hợp lệ. Vui lòng đăng xuất hoặc liên hệ Admin.
+          </p>
+          <form method="post" action="/admin/logout" class="mt-5">
+            <button
+              type="submit"
+              class="focus-ring admin-button-primary"
+            >
+              Đăng xuất
+            </button>
+          </form>
+        </AdminPanel>
+      </main>
+    </AdminLayout>
+  )
+}

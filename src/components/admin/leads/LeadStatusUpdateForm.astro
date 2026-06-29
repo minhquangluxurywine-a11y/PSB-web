@@ -1,0 +1,101 @@
+---
+import { actions } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import {
+  LEAD_STATUSES,
+  type LeadStatus,
+  type UpdateLeadStatusValues,
+  type UpdateLeadStatusResult,
+} from "@server/leads/leads.types";
+import { getLeadStatusPresentation } from "@server/leads/queries";
+
+type StatusInputErrors = Partial<Record<keyof UpdateLeadStatusValues, string[]>>;
+
+interface Props {
+  leadId: string;
+  currentStatus: LeadStatus;
+  result?: UpdateLeadStatusResult;
+  inputErrors?: StatusInputErrors;
+}
+
+const {
+  leadId,
+  currentStatus,
+  result,
+  inputErrors = {},
+} = Astro.props as Props;
+const isTargetResult = result?.leadId === leadId;
+const selectedStatus =
+  isTargetResult && result && !result.success ? result.status : currentStatus;
+const statusError =
+  (isTargetResult && !result?.success ? result?.fieldErrors?.status : undefined) ??
+  inputErrors.status?.[0];
+const leadIdError =
+  (isTargetResult && !result?.success ? result?.fieldErrors?.leadId : undefined) ??
+  inputErrors.leadId?.[0];
+const previousStatusError = inputErrors.previousStatus?.[0];
+const formError = isTargetResult && !result?.success ? result?.formError : undefined;
+const successMessage = isTargetResult && result?.success ? result.message : undefined;
+const statusDescriptionIds = statusError
+  ? "lead-status-current lead-status-error"
+  : "lead-status-current";
+const currentStatusLabel = getLeadStatusPresentation(currentStatus).label;
+---
+
+{
+  successMessage && (
+    <AdminInlineMessage variant="success" class="mt-4">
+      {successMessage}
+    </AdminInlineMessage>
+  )
+}
+
+{
+  (formError || leadIdError || previousStatusError) && (
+    <AdminInlineMessage variant="danger" class="mt-4">
+      {formError || leadIdError || previousStatusError}
+    </AdminInlineMessage>
+  )
+}
+
+<form method="POST" action={actions.leads.updateLeadStatus} class="mt-5 space-y-3" novalidate>
+  <input type="hidden" name="leadId" value={leadId} />
+  <input type="hidden" name="previousStatus" value={currentStatus} />
+
+  <div>
+    <label for="lead-status-select" class="mb-2 block text-sm font-semibold text-ink-900">
+      Trạng thái
+    </label>
+    <select
+      id="lead-status-select"
+      class="form-field min-h-11 py-2 text-sm"
+      name="status"
+      required
+      aria-invalid={statusError ? "true" : undefined}
+      aria-describedby={statusDescriptionIds}
+    >
+      {
+        LEAD_STATUSES.map((status) => (
+          <option value={status} selected={selectedStatus === status}>
+            {getLeadStatusPresentation(status).label}
+          </option>
+        ))
+      }
+    </select>
+    <p id="lead-status-current" class="admin-field-help">
+      Hiện tại: {currentStatusLabel}
+    </p>
+    {
+      statusError && (
+        <p id="lead-status-error" class="admin-field-message admin-field-message-error">
+          {statusError}
+        </p>
+      )
+    }
+  </div>
+
+  <button type="submit" class="focus-ring admin-button-primary min-h-11 px-3 py-2">
+    Lưu trạng thái
+  </button>
+</form>

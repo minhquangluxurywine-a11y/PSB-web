@@ -1,0 +1,342 @@
+---
+import { actions, isInputError } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPageHeader from "@components/admin/common/AdminPageHeader.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import AdminStatusBadge from "@components/admin/common/AdminStatusBadge.astro";
+import CommercialPublishPanel from "@components/admin/commercial/CommercialPublishPanel.astro";
+import AdminShell from "@components/admin/layout/AdminShell.astro";
+import SampleWebsiteFilters from "@components/admin/samples/SampleWebsiteFilters.astro";
+import SampleWebsiteForm from "@components/admin/samples/SampleWebsiteForm.astro";
+import SampleWebsiteList from "@components/admin/samples/SampleWebsiteList.astro";
+import SampleWebsiteOrderControls from "@components/admin/samples/SampleWebsiteOrderControls.astro";
+import SampleWebsitePreview from "@components/admin/samples/SampleWebsitePreview.astro";
+import { requireRole } from "@server/auth/guards";
+import { CONTENT_ADMIN_ROLES } from "@server/auth/permissions";
+import { getCommercialPublishSelectionFromForm } from "@server/commercial/schemas";
+import { getCommercialPublishOverview } from "@server/commercial/service";
+import { getMediaPickerAssets } from "@server/media/queries";
+import {
+  getDefaultSampleWebsiteValues,
+  getSampleWebsiteAdminList,
+  getSampleWebsiteAdminListPage,
+  getSampleWebsiteIndustryOptions,
+  getSampleWebsiteVisibilityFilter,
+  type SampleWebsiteVisibilityFilter,
+} from "@server/samples/queries";
+import type {
+  SampleWebsiteDraftValues,
+  SaveSampleWebsiteDraftResult,
+} from "@server/samples/samples.types";
+
+export const prerender = false;
+
+const visibilityFilters = [
+  { value: "all", label: "All" },
+  { value: "public", label: "Public" },
+  { value: "draft", label: "Draft" },
+  { value: "visible", label: "Visible" },
+  { value: "hidden", label: "Hidden" },
+  { value: "archived", label: "Archived" },
+] as const satisfies readonly { value: SampleWebsiteVisibilityFilter; label: string }[];
+
+function formString(formData: FormData, field: string) {
+  return formData.has(field) ? String(formData.get(field)) : "";
+}
+
+function getSubmittedSampleValues(formData: FormData): SampleWebsiteDraftValues | null {
+  if (formString(formData, "_samplesAction") !== "save-draft") {
+    return null;
+  }
+
+  const id = formString(formData, "id").trim() || undefined;
+  const visibility = getSampleWebsiteVisibilityFilter(formString(formData, "visibility"));
+  const displayOrder = Number(formString(formData, "displayOrder"));
+
+  return {
+    id,
+    name: formString(formData, "name"),
+    industry: formString(formData, "industry"),
+    priceFrom: formString(formData, "priceFrom"),
+    shortDescription: formString(formData, "shortDescription"),
+    thumbnailRef: formString(formData, "thumbnailRef"),
+    desktopImageRef: formString(formData, "desktopImageRef"),
+    mobileImageRef: formString(formData, "mobileImageRef"),
+    demoHref: formString(formData, "demoHref"),
+    quoteCtaLabel: formString(formData, "quoteCtaLabel"),
+    quoteCtaHref: formString(formData, "quoteCtaHref"),
+    visibility: visibility === "all" || visibility === "public" ? "draft" : visibility,
+    displayOrder: Number.isFinite(displayOrder) ? displayOrder : 0,
+  };
+}
+
+function getSubmittedOrderValues(formData: FormData) {
+  return Object.fromEntries(
+    Array.from(formData.entries())
+      .filter(([key]) => key.startsWith("displayOrder:"))
+      .map(([key, value]) => [key.slice("displayOrder:".length), String(value)]),
+  );
+}
+
+const session = await requireRole(CONTENT_ADMIN_ROLES, Astro.request.headers);
+const mediaPickerItems = await getMediaPickerAssets({ mediaKind: "image", limit: 100 });
+const submittedFormData =
+  Astro.request.method === "POST" ? await Astro.request.clone().formData() : null;
+const submittedValues = submittedFormData
+  ? getSubmittedSampleValues(submittedFormData)
+  : null;
+const submittedOrderValues = submittedFormData
+  ? getSubmittedOrderValues(submittedFormData)
+  : {};
+const saveActionResult = Astro.getActionResult(
+  actions.samples.saveSampleWebsiteDraft,
+);
+const publishActionResult = Astro.getActionResult(
+  actions.samples.publishSampleWebsite,
+);
+const archiveActionResult = Astro.getActionResult(
+  actions.samples.archiveSampleWebsite,
+);
+const orderActionResult = Astro.getActionResult(
+  actions.samples.updateSampleWebsiteOrder,
+);
+const commercialPublishActionResult = Astro.getActionResult(
+  actions.commercial.publishCommercialContent,
+);
+const saveInputErrors = isInputError(saveActionResult?.error)
+  ? saveActionResult.error.fields
+  : {};
+const commercialPublishInputErrors = isInputError(commercialPublishActionResult?.error)
+  ? commercialPublishActionResult.error.fields
+  : {};
+const saveData = saveActionResult?.data;
+const publishData = publishActionResult?.data;
+const archiveData = archiveActionResult?.data;
+const orderData = orderActionResult?.data;
+const commercialPublishData = commercialPublishActionResult?.data;
+const commercialPublishSubmittedSelection =
+  submittedFormData && commercialPublishActionResult
+    ? getCommercialPublishSelectionFromForm(submittedFormData)
+    : undefined;
+const hasOrderInputError = isInputError(orderActionResult?.error);
+const orderInputError = isInputError(orderActionResult?.error)
+  ? "Check the highlighted order values."
+  : orderActionResult?.error
+    ? "Cannot save sample order right now."
+    : undefined;
+const visibility = getSampleWebsiteVisibilityFilter(
+  Astro.url.searchParams.get("visibility"),
+);
+const search = Astro.url.searchParams.get("search")?.trim() ?? "";
+const industry = Astro.url.searchParams.get("industry")?.trim() ?? "";
+const createIntent = Astro.url.searchParams.get("action") === "create";
+const pageParam = Number(Astro.url.searchParams.get("page") ?? "1");
+const listPage = await getSampleWebsiteAdminListPage({
+  visibility,
+  search,
+  industry,
+  page: pageParam,
+});
+const commercialPublishOverview = await getCommercialPublishOverview();
+const samples = listPage.items;
+const allSamples = await getSampleWebsiteAdminList({ visibility: "all", limit: 5000 });
+const industryOptions = await getSampleWebsiteIndustryOptions();
+const activeFilterParts = [
+  visibility === "all"
+    ? ""
+    : visibilityFilters.find((filter) => filter.value === visibility)?.label,
+  industry ? `industry ${industry}` : "",
+  search ? `search "${search}"` : "",
+].filter(Boolean);
+const activeFilterLabel = activeFilterParts.join(", ") || "All";
+const hasActiveFilters = activeFilterParts.length > 0;
+const nextDisplayOrder =
+  allSamples.length > 0
+    ? Math.max(...allSamples.map((item) => item.displayOrder)) + 10
+    : 10;
+const defaultSampleValues: SampleWebsiteDraftValues = {
+  ...getDefaultSampleWebsiteValues(),
+  displayOrder: nextDisplayOrder,
+};
+const inputErrorResult: SaveSampleWebsiteDraftResult | undefined =
+  submittedValues && isInputError(saveActionResult?.error)
+    ? {
+        success: false,
+        values: submittedValues,
+        formError: "Check the highlighted sample fields.",
+      }
+    : undefined;
+const effectiveSaveResult = saveData ?? inputErrorResult;
+const saveResultTargetsAnyExisting = Boolean(
+  effectiveSaveResult?.values.id &&
+    allSamples.some((item) => item.id === effectiveSaveResult.values.id),
+);
+const saveResultTargetsVisible = Boolean(
+  effectiveSaveResult?.values.id &&
+    samples.some((item) => item.id === effectiveSaveResult.values.id),
+);
+const newSampleResult =
+  effectiveSaveResult && !saveResultTargetsAnyExisting ? effectiveSaveResult : undefined;
+const newSampleValues = newSampleResult ? newSampleResult.values : defaultSampleValues;
+const listSaveResult =
+  effectiveSaveResult && saveResultTargetsVisible ? effectiveSaveResult : undefined;
+const filteredSaveResult =
+  effectiveSaveResult && saveResultTargetsAnyExisting && !saveResultTargetsVisible
+    ? effectiveSaveResult
+    : undefined;
+const filteredSaveMessage = filteredSaveResult?.success
+  ? `Sample saved, but it does not match the current ${activeFilterLabel} filter.`
+  : filteredSaveResult?.formError;
+const saveFormError =
+  saveActionResult?.error && !isInputError(saveActionResult.error)
+    ? "Cannot save sample right now."
+    : undefined;
+const publishFormError =
+  publishActionResult?.error ? "Cannot publish sample right now." : undefined;
+const archiveFormError =
+  archiveActionResult?.error ? "Cannot archive sample right now." : undefined;
+const commercialPublishFormError =
+  commercialPublishActionResult?.error
+    ? Object.values(commercialPublishInputErrors).flat()[0] ??
+      "Cannot publish commercial content right now."
+    : undefined;
+const visibleCount = allSamples.filter((item) => item.visibility === "visible").length;
+const hiddenCount = allSamples.filter((item) => item.visibility === "hidden").length;
+const archivedCount = allSamples.filter((item) => item.visibility === "archived").length;
+function getPageHref(page: number) {
+  const params = new URLSearchParams();
+
+  if (search) {
+    params.set("search", search);
+  }
+
+  if (industry) {
+    params.set("industry", industry);
+  }
+
+  if (visibility !== "all") {
+    params.set("visibility", visibility);
+  }
+
+  if (page > 1) {
+    params.set("page", String(page));
+  }
+
+  const query = params.toString();
+
+  return query ? `/admin/samples?${query}` : "/admin/samples";
+}
+---
+
+<AdminShell session={session} title="Website mau" currentPath={Astro.url.pathname}>
+  <div class="space-y-6">
+    <AdminPageHeader
+      eyebrow="Samples"
+      title="Website mau"
+      description="Manage sample website drafts, media references, demo links and public-safe publishing."
+      level="h1"
+    />
+
+    <CommercialPublishPanel
+      overview={commercialPublishOverview}
+      result={commercialPublishData}
+      formError={commercialPublishFormError}
+      submittedSelection={commercialPublishSubmittedSelection}
+    />
+
+    <AdminPanel as="section" labelledBy="sample-website-summary-title">
+      <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <div>
+          <h2 id="sample-website-summary-title" class="text-base font-semibold text-ink-900">
+            Sample workflow
+          </h2>
+          <p class="mt-1 text-sm leading-6 text-ink-700">
+            Save draft for admin work. Publish validates required fields and updates public sample cards.
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <AdminStatusBadge variant="success">{visibleCount} visible</AdminStatusBadge>
+          <AdminStatusBadge variant="warning">{hiddenCount} hidden</AdminStatusBadge>
+          <AdminStatusBadge variant="neutral">{archivedCount} archived</AdminStatusBadge>
+        </div>
+      </div>
+
+    </AdminPanel>
+
+    <SampleWebsiteFilters
+      search={search}
+      industry={industry}
+      visibility={visibility}
+      industryOptions={industryOptions}
+      resultCount={samples.length}
+    />
+
+    {
+      createIntent && (
+        <AdminInlineMessage variant="info">
+          Create mode opened from dashboard quick action.
+        </AdminInlineMessage>
+      )
+    }
+
+    {
+      saveFormError && (
+        <AdminInlineMessage variant="danger">
+          {saveFormError}
+        </AdminInlineMessage>
+      )
+    }
+
+    {
+      filteredSaveResult && filteredSaveMessage && (
+        <AdminInlineMessage variant={filteredSaveResult.success ? "success" : "danger"}>
+          {filteredSaveMessage}
+        </AdminInlineMessage>
+      )
+    }
+
+    <AdminPanel as="section" labelledBy="sample-website-create-title" spacious>
+      <div class="grid gap-5 xl:grid-cols-[minmax(0,1fr)_27rem]">
+        <SampleWebsiteForm
+          values={newSampleValues}
+          title="Create sample draft"
+          description="New samples stay private until a successful publish writes the public snapshot."
+          fieldErrors={newSampleResult && !newSampleResult.success ? newSampleResult.fieldErrors : {}}
+          inputErrors={newSampleResult ? saveInputErrors : {}}
+          formError={newSampleResult && !newSampleResult.success ? newSampleResult.formError : undefined}
+          successMessage={newSampleResult?.success ? newSampleResult.message : undefined}
+          mediaPickerItems={mediaPickerItems}
+        />
+        <SampleWebsitePreview values={newSampleValues} />
+      </div>
+    </AdminPanel>
+
+    <SampleWebsiteOrderControls
+      samples={samples}
+      result={orderData}
+      inputError={orderInputError}
+      submittedOrders={submittedOrderValues}
+      hasInputError={hasOrderInputError}
+    />
+
+    <SampleWebsiteList
+      samples={samples}
+      saveResult={listSaveResult}
+      saveInputErrors={saveInputErrors}
+      publishResult={publishData}
+      publishFormError={publishFormError}
+      archiveResult={archiveData}
+      archiveFormError={archiveFormError}
+      isFiltered={hasActiveFilters}
+      activeFilterLabel={activeFilterLabel}
+      resetHref="/admin/samples"
+      page={listPage.page}
+      hasPreviousPage={listPage.hasPreviousPage}
+      hasNextPage={listPage.hasNextPage}
+      previousPageHref={getPageHref(listPage.page - 1)}
+      nextPageHref={getPageHref(listPage.page + 1)}
+      mediaPickerItems={mediaPickerItems}
+    />
+  </div>
+</AdminShell>

@@ -1,0 +1,246 @@
+---
+import AdminEmptyState from "@components/admin/common/AdminEmptyState.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import AdminStatusBadge from "@components/admin/common/AdminStatusBadge.astro";
+import type { LeadListItem } from "@server/leads/leads.types";
+
+interface Props {
+  leads: LeadListItem[];
+  isFiltered?: boolean;
+  activeFilterLabel?: string;
+  page?: number;
+  totalCount?: number;
+  hasPreviousPage?: boolean;
+  hasNextPage?: boolean;
+  previousPageHref?: string;
+  nextPageHref?: string;
+  resetHref?: string;
+}
+
+const {
+  leads,
+  isFiltered = false,
+  activeFilterLabel = "hiện tại",
+  page = 1,
+  totalCount = leads.length,
+  hasPreviousPage = false,
+  hasNextPage = false,
+  previousPageHref = "/admin/leads",
+  nextPageHref = "/admin/leads",
+  resetHref = "/admin/leads",
+} = Astro.props as Props;
+
+function getPhoneHref(phone: string | null | undefined) {
+  const primaryNumber = phone
+    ?.split(/\b(?:ext\.?|extension|x)\b|#/i)[0]
+    ?.trim() ?? "";
+  const digitsAndPlus = primaryNumber.replace(/[^\d+]/g, "");
+  const normalizedNumber = digitsAndPlus.startsWith("+")
+    ? `+${digitsAndPlus.slice(1).replace(/\+/g, "")}`
+    : digitsAndPlus.replace(/\+/g, "");
+
+  return /\d/.test(normalizedNumber) ? `tel:${normalizedNumber}` : null;
+}
+---
+
+<AdminPanel as="section" labelledBy="lead-list-title" spacious>
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <div>
+      <h2 id="lead-list-title" class="text-base font-semibold text-ink-900">
+        Danh sách lead
+      </h2>
+      <p class="mt-1 text-sm leading-6 text-ink-700">
+        Theo dõi lead tư vấn mới nhất để Sales hoặc Admin xử lý đúng hàng chờ.
+      </p>
+    </div>
+    <AdminStatusBadge variant="neutral">
+      {totalCount} lead
+    </AdminStatusBadge>
+  </div>
+
+  {
+    isFiltered && (
+      <p class="mt-4 text-sm font-medium text-ink-700">
+        Bộ lọc: <span class="font-semibold text-ink-900">{activeFilterLabel}</span>
+      </p>
+    )
+  }
+
+  {
+    leads.length === 0 ? (
+      <AdminEmptyState class="mt-5">
+        {isFiltered ? (
+          <span>
+            Không có lead phù hợp bộ lọc {activeFilterLabel}.{" "}
+            <a class="font-semibold text-skyline-700 underline" href={resetHref}>
+              Reset
+            </a>
+          </span>
+        ) : (
+          "Chưa có lead tư vấn. Lead từ form liên hệ hoặc nguồn bán hàng sẽ xuất hiện tại đây."
+        )}
+      </AdminEmptyState>
+    ) : (
+      <>
+        <div class="mt-6 space-y-4 md:hidden" data-lead-mobile-list>
+          {leads.map((lead) => {
+            const phoneHref = getPhoneHref(lead.phone);
+            const emailHref = lead.email
+              ? `mailto:${encodeURIComponent(lead.email)}`
+              : null;
+
+            return (
+              <article class="rounded-md border border-ink-900/10 bg-white p-4">
+                <div class="flex flex-col gap-3">
+                  <div class="flex flex-col gap-2">
+                    <a
+                      class="focus-ring inline-flex min-h-11 items-center text-base font-semibold text-skyline-700 underline"
+                      href={lead.detailHref}
+                      aria-label={`Mở chi tiết lead ${lead.fullName || lead.id}`}
+                    >
+                      {lead.fullName || "Chưa có tên"}
+                    </a>
+                    <p class="break-all text-xs font-medium text-ink-500">{lead.id}</p>
+                  </div>
+                  <AdminStatusBadge variant={lead.statusVariant}>
+                    {lead.statusLabel}
+                  </AdminStatusBadge>
+                </div>
+
+                <dl class="mt-4 grid gap-3 text-sm">
+                  <div>
+                    <dt class="font-semibold text-ink-900">Điện thoại</dt>
+                    <dd class="mt-1 break-words text-ink-700">
+                      {
+                        phoneHref ? (
+                          <a class="focus-ring inline-flex min-h-11 items-center font-semibold text-skyline-700 underline" href={phoneHref}>
+                            {lead.phone}
+                          </a>
+                        ) : (
+                          lead.phone ||
+                          "Chưa rõ"
+                        )
+                      }
+                    </dd>
+                  </div>
+                  <div>
+                    <dt class="font-semibold text-ink-900">Email</dt>
+                    <dd class="mt-1 break-words text-ink-700">
+                      {
+                        emailHref ? (
+                          <a class="focus-ring inline-flex min-h-11 items-center font-semibold text-skyline-700 underline" href={emailHref}>
+                            {lead.email}
+                          </a>
+                        ) : (
+                          "Chưa có email"
+                        )
+                      }
+                    </dd>
+                  </div>
+                  <div>
+                    <dt class="font-semibold text-ink-900">Nguồn</dt>
+                    <dd class="mt-1 break-words text-ink-700">{lead.source || "Không rõ"}</dd>
+                  </div>
+                  <div>
+                    <dt class="font-semibold text-ink-900">Thời gian tạo</dt>
+                    <dd class="mt-1 text-ink-700">{lead.createdAtLabel}</dd>
+                  </div>
+                </dl>
+
+                <a
+                  class="focus-ring admin-button-secondary mt-4 inline-flex min-h-11 w-full justify-center"
+                  href={lead.detailHref}
+                  aria-label={`Mở chi tiết lead ${lead.fullName || lead.id}`}
+                >
+                  Mở chi tiết
+                </a>
+              </article>
+            );
+          })}
+        </div>
+
+        <div class="mt-6 hidden md:block overflow-x-auto" data-lead-desktop-table>
+          <table class="min-w-[58rem] divide-y divide-ink-900/10 text-left text-sm">
+          <thead class="text-xs font-semibold uppercase tracking-wide text-ink-500">
+            <tr>
+              <th scope="col" class="py-3 pr-4">Lead</th>
+              <th scope="col" class="px-4 py-3">Điện thoại</th>
+              <th scope="col" class="px-4 py-3">Email</th>
+              <th scope="col" class="px-4 py-3">Nguồn</th>
+              <th scope="col" class="px-4 py-3">Trạng thái</th>
+              <th scope="col" class="px-4 py-3">Lĩnh vực</th>
+              <th scope="col" class="px-4 py-3">Ngân sách</th>
+              <th scope="col" class="py-3 pl-4">Thời gian tạo</th>
+              <th scope="col" class="py-3 pl-4">Chi tiết</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-ink-900/10">
+            {leads.map((lead) => (
+              <tr>
+                <td class="py-4 pr-4 align-top">
+                  <a
+                    class="focus-ring font-semibold text-skyline-700 underline"
+                    href={lead.detailHref}
+                    aria-label={`Mở chi tiết lead ${lead.fullName || lead.id}`}
+                  >
+                    {lead.fullName || "Chưa có tên"}
+                  </a>
+                  <p class="mt-1 text-xs text-ink-500">{lead.id}</p>
+                </td>
+                <td class="px-4 py-4 align-top font-medium text-ink-800">{lead.phone}</td>
+                <td class="px-4 py-4 align-top text-ink-700">
+                  {lead.email || "Chưa có email"}
+                </td>
+                <td class="px-4 py-4 align-top text-ink-700">{lead.source || "Không rõ"}</td>
+                <td class="px-4 py-4 align-top">
+                  <AdminStatusBadge variant={lead.statusVariant}>
+                    {lead.statusLabel}
+                  </AdminStatusBadge>
+                </td>
+                <td class="px-4 py-4 align-top text-ink-700">{lead.field || "Chưa rõ"}</td>
+                <td class="px-4 py-4 align-top text-ink-700">{lead.budget || "Chưa rõ"}</td>
+                <td class="py-4 pl-4 align-top text-ink-700">{lead.createdAtLabel}</td>
+                <td class="py-4 pl-4 align-top">
+                  <a
+                    class="focus-ring admin-button-secondary inline-flex"
+                    href={lead.detailHref}
+                    aria-label={`Mở chi tiết lead ${lead.fullName || lead.id}`}
+                  >
+                    Mở
+                  </a>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+          </table>
+        </div>
+
+        {(hasPreviousPage || hasNextPage) && (
+          <nav class="mt-5 flex flex-col gap-3 border-t border-ink-900/10 pt-5 sm:flex-row sm:items-center sm:justify-between" aria-label="Lead pages">
+            <p class="text-sm font-semibold text-ink-700">Trang {page}</p>
+            <div class="flex flex-wrap gap-2">
+              {hasPreviousPage ? (
+                <a class="focus-ring admin-button-secondary" href={previousPageHref}>
+                  Trước
+                </a>
+              ) : (
+                <span class="admin-button-secondary opacity-50" aria-disabled="true">
+                  Trước
+                </span>
+              )}
+              {hasNextPage ? (
+                <a class="focus-ring admin-button-secondary" href={nextPageHref}>
+                  Sau
+                </a>
+              ) : (
+                <span class="admin-button-secondary opacity-50" aria-disabled="true">
+                  Sau
+                </span>
+              )}
+            </div>
+          </nav>
+        )}
+      </>
+    )
+  }
+</AdminPanel>

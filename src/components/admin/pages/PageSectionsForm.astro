@@ -1,0 +1,556 @@
+---
+import { actions } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import type {
+  PageSectionDefinition,
+  PageSectionDraft,
+  PageSectionFieldErrors,
+  PageSectionItemDraft,
+  PageSectionsDraftState,
+  PageSectionsPublishValidationResult,
+} from "@server/content/content.types";
+
+type InputErrors = Partial<Record<string, string[]>>;
+
+interface Props {
+  pageSlug: string;
+  definitions: PageSectionDefinition[];
+  values: PageSectionsDraftState;
+  baselineValues?: PageSectionsDraftState;
+  fieldErrors?: PageSectionFieldErrors;
+  inputErrors?: InputErrors;
+  formError?: string;
+  successMessage?: string;
+  publishValidation: PageSectionsPublishValidationResult;
+}
+
+const {
+  pageSlug,
+  definitions,
+  values,
+  baselineValues = values,
+  fieldErrors = {},
+  inputErrors = {},
+  formError,
+  successMessage,
+  publishValidation,
+} = Astro.props as Props;
+
+const sectionsByKey = new Map(values.sections.map((section) => [section.key, section]));
+const baselineSnapshot = JSON.stringify(baselineValues);
+const valuesSnapshot = JSON.stringify(values);
+
+function sectionFor(definition: PageSectionDefinition): PageSectionDraft {
+  const section = sectionsByKey.get(definition.key);
+
+  return section ?? {
+    key: definition.key,
+    enabled: true,
+    order: definition.order,
+    fields: Object.fromEntries(
+      definition.fields.map((field) => [field.key, field.defaultValue ?? ""]),
+    ),
+  };
+}
+
+function itemFor(section: PageSectionDraft, itemId: string): PageSectionItemDraft | null {
+  return section.items?.find((item) => item.id === itemId) ?? null;
+}
+
+function fieldError(path: string) {
+  return fieldErrors[path] ?? inputErrors[`sectionsJson.${path}`]?.[0];
+}
+---
+
+<AdminPanel as="section" labelledBy="page-sections-title" spacious>
+  <div class="mb-6 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+    <div>
+      <p class="text-sm font-semibold text-skyline-700">Admin / Editor</p>
+      <h2 id="page-sections-title" class="mt-1 text-lg font-semibold text-ink-900">
+        Sections cố định
+      </h2>
+      <p class="mt-2 max-w-3xl text-sm leading-6 text-ink-700">
+        Chỉnh nội dung, trạng thái hiển thị và thứ tự item theo schema cố định của trang. Public website chỉ đổi sau story publish.
+      </p>
+    </div>
+    <p
+      class="admin-status-badge admin-status-badge-warning self-start"
+      data-page-sections-dirty-indicator
+      hidden
+    >
+      Có thay đổi chưa lưu.
+    </p>
+  </div>
+
+  {
+    successMessage && (
+      <AdminInlineMessage variant="success" class="mb-4">
+        {successMessage}
+      </AdminInlineMessage>
+    )
+  }
+
+  {
+    formError && (
+      <AdminInlineMessage variant="danger" class="mb-4">
+        {formError}
+      </AdminInlineMessage>
+    )
+  }
+
+  <div class="mb-6 rounded-[8px] border border-ink-900/10 bg-white p-4">
+    <h3 class="text-sm font-semibold text-ink-900">Publish checklist</h3>
+    <p class="mt-1 text-sm leading-6 text-ink-700">
+      Checklist này chỉ kiểm tra điều kiện publish; nút publish thuộc Story 3.5.
+    </p>
+    <ul class="mt-3 space-y-2">
+      {
+        publishValidation.checklist.map((item) => (
+          <li class="flex gap-2 text-sm leading-6 text-ink-700">
+            <span
+              class={`admin-status-badge ${
+                item.level === "blocker"
+                  ? "admin-status-badge-danger"
+                  : item.level === "warning"
+                    ? "admin-status-badge-warning"
+                    : "admin-status-badge-success"
+              }`}
+            >
+              {item.level === "blocker" ? "Chặn" : item.level === "warning" ? "Cảnh báo" : "Ổn"}
+            </span>
+            <span>{item.message}</span>
+          </li>
+        ))
+      }
+    </ul>
+  </div>
+
+  <form
+    method="POST"
+    action={actions.content.updatePageSectionsDraft}
+    class="space-y-6"
+    data-page-sections-form
+    data-initial-snapshot={baselineSnapshot}
+    novalidate
+  >
+    <input type="hidden" name="pageSlug" value={pageSlug} />
+    <input type="hidden" name="sectionsJson" value={valuesSnapshot} data-page-sections-json />
+
+    {
+      definitions.map((definition) => {
+        const section = sectionFor(definition);
+        const disabled = !section.enabled;
+        const sectionError = fieldError(`sections.${definition.key}.enabled`);
+        const sectionOrderError = fieldError(`sections.${definition.key}.order`);
+        const confirmError = fieldError(`sections.${definition.key}.disableConfirmed`);
+
+        return (
+          <section
+            class="rounded-[8px] border border-ink-900/10 bg-white p-5"
+            data-section-card
+            data-section-key={definition.key}
+            data-section-can-disable={definition.canDisable ? "true" : "false"}
+            data-section-critical={definition.disableRequiresConfirmation ? "true" : "false"}
+          >
+            <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+              <div>
+                <h3 class="text-base font-semibold text-ink-900">{definition.label}</h3>
+                {
+                  definition.description && (
+                    <p class="mt-1 text-sm leading-6 text-ink-700">
+                      {definition.description}
+                    </p>
+                  )
+                }
+                <p
+                  class={`admin-status-badge mt-3 ${section.enabled ? "admin-status-badge-success" : "admin-status-badge-neutral"}`}
+                  data-section-status
+                >
+                  {section.enabled ? "Đang hiển thị" : "Đã tắt"}
+                </p>
+              </div>
+
+              <div class="grid gap-3 sm:min-w-64">
+                {
+                  definition.canDisable && (
+                    <label class="flex items-start gap-2 text-sm font-medium text-ink-900">
+                      <input
+                        class="mt-1 h-4 w-4 rounded border-ink-300"
+                        type="checkbox"
+                        aria-label={`Tắt section ${definition.label}`}
+                        checked={disabled}
+                        data-section-disabled-input
+                      />
+                      <span>Tắt section {definition.label}</span>
+                    </label>
+                  )
+                }
+
+                <label class="grid gap-1 text-sm font-medium text-ink-900">
+                  <span>Thứ tự section {definition.label}</span>
+                  <input
+                    class="form-field"
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={section.order}
+                    aria-invalid={Boolean(sectionOrderError) ? "true" : undefined}
+                    data-section-order-input
+                  />
+                  {
+                    sectionOrderError && (
+                      <p class="admin-field-message admin-field-message-error">
+                        {sectionOrderError}
+                      </p>
+                    )
+                  }
+                </label>
+              </div>
+            </div>
+
+            {
+              sectionError && (
+                <p class="admin-field-message admin-field-message-error">
+                  {sectionError}
+                </p>
+              )
+            }
+
+            {
+              definition.disableRequiresConfirmation && (
+                <div
+                  class="mt-4 rounded-[8px] border border-warning-200 bg-warning-50 p-4"
+                  data-critical-warning
+                  hidden={!disabled}
+                >
+                  <p class="text-sm font-semibold text-ink-900">
+                    Tắt section này có thể làm giảm chuyển đổi vì khách hàng không còn thấy form/bảng giá/CTA trên bản publish.
+                  </p>
+                  <label class="mt-3 flex items-start gap-2 text-sm font-medium text-ink-900">
+                    <input
+                      class="mt-1 h-4 w-4 rounded border-ink-300"
+                      type="checkbox"
+                      checked={section.disableConfirmed === true}
+                      data-section-confirm-input
+                    />
+                    <span>Tôi hiểu section này ảnh hưởng chuyển đổi</span>
+                  </label>
+                  {
+                    confirmError && (
+                      <p class="admin-field-message admin-field-message-error">
+                        {confirmError}
+                      </p>
+                    )
+                  }
+                </div>
+              )
+            }
+
+            <div class="mt-5 grid gap-4 lg:grid-cols-2">
+              {
+                definition.fields.map((field) => {
+                  const path = `sections.${definition.key}.fields.${field.key}`;
+                  const error = fieldError(path);
+                  const inputId = `section-${definition.key}-${field.key}`;
+                  const describedBy = `${inputId}-help${error ? ` ${inputId}-error` : ""}`;
+                  const value = section.fields[field.key] ?? "";
+
+                  return (
+                    <div class={field.type === "textarea" ? "lg:col-span-2" : ""}>
+                      <label for={inputId} class="mb-2 flex items-center gap-2 text-sm font-medium text-ink-900">
+                        <span>{field.label}</span>
+                        <span class={`admin-status-badge ${field.requiredForPublish ? "admin-status-badge-info" : "admin-status-badge-neutral"}`}>
+                          {field.requiredForPublish ? "Bắt buộc khi publish" : "Tùy chọn"}
+                        </span>
+                      </label>
+                      {
+                        field.type === "textarea" ? (
+                          <textarea
+                            id={inputId}
+                            class="form-field min-h-24"
+                            aria-describedby={describedBy}
+                            aria-invalid={Boolean(error) ? "true" : undefined}
+                            data-section-field-input
+                            data-field-key={field.key}
+                          >{value}</textarea>
+                        ) : (
+                          <input
+                            id={inputId}
+                            class="form-field"
+                            type={field.type === "url" ? "url" : "text"}
+                            value={value}
+                            aria-describedby={describedBy}
+                            aria-invalid={Boolean(error) ? "true" : undefined}
+                            data-section-field-input
+                            data-field-key={field.key}
+                          />
+                        )
+                      }
+                      <p id={`${inputId}-help`} class="admin-field-help">
+                        {field.help ?? "Nội dung thuộc section cố định của trang."}
+                      </p>
+                      {
+                        error && (
+                          <p id={`${inputId}-error`} class="admin-field-message admin-field-message-error">
+                            {error}
+                          </p>
+                        )
+                      }
+                    </div>
+                  );
+                })
+              }
+            </div>
+
+            {
+              definition.items && definition.items.length > 0 && (
+                <div class="mt-6 border-t border-ink-900/10 pt-5">
+                  <h4 class="text-sm font-semibold text-ink-900">Item lặp lại</h4>
+                  <div class="mt-3 grid gap-4">
+                    {
+                      definition.items.map((itemDefinition) => {
+                        const item = itemFor(section, itemDefinition.id);
+                        const itemOrderError = fieldError(
+                          `sections.${definition.key}.items.${itemDefinition.id}.order`,
+                        );
+
+                        return (
+                          <article
+                            class="rounded-[8px] border border-ink-900/10 bg-ink-50 p-4"
+                            data-section-item
+                            data-item-id={itemDefinition.id}
+                          >
+                            <div class="grid gap-3 lg:grid-cols-[16rem_1fr]">
+                              <label class="grid gap-1 text-sm font-medium text-ink-900">
+                                <span>Thứ tự item {itemDefinition.label}</span>
+                                <input
+                                  class="form-field"
+                                  type="number"
+                                  min="1"
+                                  step="1"
+                                  value={item?.order ?? itemDefinition.order}
+                                  aria-label={`Thứ tự item ${itemDefinition.label}`}
+                                  aria-invalid={Boolean(itemOrderError) ? "true" : undefined}
+                                  data-section-item-order-input
+                                />
+                                {
+                                  itemOrderError && (
+                                    <p class="admin-field-message admin-field-message-error">
+                                      {itemOrderError}
+                                    </p>
+                                  )
+                                }
+                              </label>
+                              <div class="grid gap-3 lg:grid-cols-2">
+                                {
+                                  itemDefinition.fields.map((field) => {
+                                    const path = `sections.${definition.key}.items.${itemDefinition.id}.fields.${field.key}`;
+                                    const error = fieldError(path);
+                                    const itemInputId = `section-${definition.key}-${itemDefinition.id}-${field.key}`;
+                                    const value = item?.fields[field.key] ?? field.defaultValue ?? "";
+
+                                    return (
+                                      <div class={field.type === "textarea" ? "lg:col-span-2" : ""}>
+                                        <label for={itemInputId} class="mb-2 block text-sm font-medium text-ink-900">
+                                          {field.label}
+                                        </label>
+                                        {
+                                          field.type === "textarea" ? (
+                                            <textarea
+                                              id={itemInputId}
+                                              class="form-field min-h-20"
+                                              data-section-item-field-input
+                                              data-field-key={field.key}
+                                            >{value}</textarea>
+                                          ) : (
+                                            <input
+                                              id={itemInputId}
+                                              class="form-field"
+                                              type="text"
+                                              value={value}
+                                              data-section-item-field-input
+                                              data-field-key={field.key}
+                                            />
+                                          )
+                                        }
+                                        {
+                                          error && (
+                                            <p class="admin-field-message admin-field-message-error">
+                                              {error}
+                                            </p>
+                                          )
+                                        }
+                                      </div>
+                                    );
+                                  })
+                                }
+                              </div>
+                            </div>
+                          </article>
+                        );
+                      })
+                    }
+                  </div>
+                </div>
+              )
+            }
+          </section>
+        );
+      })
+    }
+
+    <div class="flex flex-col gap-3 border-t border-ink-900/10 pt-6 sm:flex-row sm:items-center">
+      <button type="submit" class="focus-ring admin-button-primary">
+        Lưu nháp sections
+      </button>
+      <p class="text-sm leading-6 text-ink-700">
+        Lưu bản nháp section cho admin. Public website vẫn dùng nội dung hiện tại cho đến Story 3.5.
+      </p>
+    </div>
+  </form>
+
+  <script is:inline>
+    const pageSectionsForm = document.querySelector("[data-page-sections-form]");
+    const pageSectionsDirtyIndicator = document.querySelector("[data-page-sections-dirty-indicator]");
+    const pageSectionsJsonInput = document.querySelector("[data-page-sections-json]");
+
+    if (
+      pageSectionsForm instanceof HTMLFormElement &&
+      pageSectionsDirtyIndicator instanceof HTMLElement &&
+      pageSectionsJsonInput instanceof HTMLInputElement
+    ) {
+      const initialSnapshot = pageSectionsForm.dataset.initialSnapshot ?? pageSectionsJsonInput.value;
+      let isSubmitting = false;
+
+      const getSectionCards = () =>
+        Array.from(pageSectionsForm.querySelectorAll("[data-section-card]"));
+
+      const readFields = (container, selector) => {
+        const fields = {};
+        for (const input of Array.from(container.querySelectorAll(selector))) {
+          if (!(input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement)) {
+            continue;
+          }
+
+          const fieldKey = input.dataset.fieldKey;
+          if (!fieldKey) {
+            continue;
+          }
+
+          fields[fieldKey] = input.value;
+        }
+
+        return fields;
+      };
+
+      const buildPayload = () => {
+        const sections = getSectionCards().map((card) => {
+          const sectionKey = card.dataset.sectionKey ?? "";
+          const canDisable = card.dataset.sectionCanDisable === "true";
+          const isCritical = card.dataset.sectionCritical === "true";
+          const disabledInput = card.querySelector("[data-section-disabled-input]");
+          const confirmInput = card.querySelector("[data-section-confirm-input]");
+          const orderInput = card.querySelector("[data-section-order-input]");
+          const enabled = canDisable && disabledInput instanceof HTMLInputElement
+            ? !disabledInput.checked
+            : true;
+          const order = orderInput instanceof HTMLInputElement
+            ? Number(orderInput.value)
+            : 0;
+          const items = Array.from(card.querySelectorAll("[data-section-item]")).map((item) => {
+            const orderField = item.querySelector("[data-section-item-order-input]");
+
+            return {
+              id: item.dataset.itemId ?? "",
+              order: orderField instanceof HTMLInputElement ? Number(orderField.value) : 0,
+              fields: readFields(item, "[data-section-item-field-input]"),
+            };
+          });
+          const payload = {
+            key: sectionKey,
+            enabled,
+            order,
+            fields: readFields(card, "[data-section-field-input]"),
+          };
+
+          if (items.length > 0) {
+            payload.items = items;
+          }
+
+          if (
+            isCritical &&
+            !enabled &&
+            confirmInput instanceof HTMLInputElement &&
+            confirmInput.checked
+          ) {
+            payload.disableConfirmed = true;
+          }
+
+          return payload;
+        });
+
+        return JSON.stringify({ version: 1, sections });
+      };
+
+      const updateCriticalVisibility = (card) => {
+        const disabledInput = card.querySelector("[data-section-disabled-input]");
+        const warning = card.querySelector("[data-critical-warning]");
+        const status = card.querySelector("[data-section-status]");
+        const isDisabled =
+          disabledInput instanceof HTMLInputElement && disabledInput.checked;
+
+        if (warning instanceof HTMLElement) {
+          warning.hidden = !isDisabled;
+        }
+
+        if (status instanceof HTMLElement) {
+          status.textContent = isDisabled ? "Đã tắt" : "Đang hiển thị";
+          status.classList.toggle("admin-status-badge-success", !isDisabled);
+          status.classList.toggle("admin-status-badge-neutral", isDisabled);
+        }
+      };
+
+      const syncPayload = () => {
+        pageSectionsJsonInput.value = buildPayload();
+        const isDirty = pageSectionsJsonInput.value !== initialSnapshot;
+        pageSectionsDirtyIndicator.hidden = !isDirty;
+        pageSectionsForm.dataset.dirty = isDirty ? "true" : "false";
+      };
+
+      for (const card of getSectionCards()) {
+        updateCriticalVisibility(card);
+      }
+
+      pageSectionsForm.addEventListener("input", (event) => {
+        const target = event.target;
+        const card = target instanceof Element ? target.closest("[data-section-card]") : null;
+        if (card instanceof HTMLElement) {
+          updateCriticalVisibility(card);
+        }
+        syncPayload();
+      });
+      pageSectionsForm.addEventListener("change", (event) => {
+        const target = event.target;
+        const card = target instanceof Element ? target.closest("[data-section-card]") : null;
+        if (card instanceof HTMLElement) {
+          updateCriticalVisibility(card);
+        }
+        syncPayload();
+      });
+      pageSectionsForm.addEventListener("submit", () => {
+        syncPayload();
+        isSubmitting = true;
+      });
+      window.addEventListener("beforeunload", (event) => {
+        if (isSubmitting || pageSectionsForm.dataset.dirty !== "true") {
+          return;
+        }
+
+        event.preventDefault();
+      });
+      syncPayload();
+    }
+  </script>
+</AdminPanel>

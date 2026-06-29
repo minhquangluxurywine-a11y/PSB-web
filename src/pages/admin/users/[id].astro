@@ -1,0 +1,177 @@
+---
+import { actions, isInputError } from "astro:actions";
+
+import AdminEmptyState from "@components/admin/common/AdminEmptyState.astro";
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import AdminShell from "@components/admin/layout/AdminShell.astro";
+import RoleAssignmentForm from "@components/admin/users/RoleAssignmentForm.astro";
+import UserAuditList from "@components/admin/users/UserAuditList.astro";
+import UserDetailHeader from "@components/admin/users/UserDetailHeader.astro";
+import UserProfileForm from "@components/admin/users/UserProfileForm.astro";
+import UserSessionSummary from "@components/admin/users/UserSessionSummary.astro";
+import UserStatusForm from "@components/admin/users/UserStatusForm.astro";
+import { requireRole } from "@server/auth/guards";
+import { ADMIN_ONLY_ROLES } from "@server/auth/permissions";
+import {
+  USER_AUDIT_CHANGE_TYPES,
+  type UserAuditChangeType,
+} from "@server/users/audit";
+import {
+  getUserAccountDetail,
+  getUserSessionSummary,
+  listUserAuditEvents,
+} from "@server/users/queries";
+import type {
+  UpdateUserProfileFormValues,
+  UpdateUserStatusFormValues,
+} from "@server/users/users.types";
+
+export const prerender = false;
+
+const session = await requireRole(ADMIN_ONLY_ROLES, Astro.request.headers);
+const userId = Astro.params.id ?? "";
+const profileResult = Astro.getActionResult(actions.users.updateUserProfile);
+const statusResult = Astro.getActionResult(actions.users.updateUserStatus);
+const revokeSessionsResult = Astro.getActionResult(actions.users.revokeUserSessions);
+const updateRoleResult = Astro.getActionResult(actions.users.updateUserRole);
+const profileData = profileResult?.data;
+const statusData = statusResult?.data;
+const profileInputErrors = isInputError(profileResult?.error)
+  ? profileResult.error.fields
+  : {};
+const statusInputErrors = isInputError(statusResult?.error)
+  ? statusResult.error.fields
+  : {};
+const normalizedStatusInputErrors = {
+  status: statusInputErrors.status?.[0],
+  banExpires: statusInputErrors.banExpires?.[0],
+  confirmation: statusInputErrors.confirmation?.[0],
+};
+
+const selectedChangeTypeParam = Astro.url.searchParams.get("changeType");
+const selectedChangeType = USER_AUDIT_CHANGE_TYPES.includes(
+  selectedChangeTypeParam as UserAuditChangeType,
+)
+  ? (selectedChangeTypeParam as UserAuditChangeType)
+  : null;
+const rawPage = Number(Astro.url.searchParams.get("page") ?? "1");
+const page = Number.isFinite(rawPage) ? rawPage : 1;
+const account = userId ? await getUserAccountDetail(userId) : null;
+const sessionSummary = account ? await getUserSessionSummary(account.id) : null;
+const audit = account
+  ? await listUserAuditEvents({
+      targetUserId: account.id,
+      changeType: selectedChangeType,
+      page,
+    })
+  : null;
+const profileValues: UpdateUserProfileFormValues =
+  profileData && !profileData.success && profileData.userId === userId
+    ? profileData.values
+    : {
+        name: account?.name ?? "",
+        email: account?.email ?? "",
+      };
+const profileFieldErrors =
+  profileData && !profileData.success && profileData.userId === userId
+    ? profileData.fieldErrors
+    : {};
+const profileFormError =
+  profileData && !profileData.success && profileData.userId === userId
+    ? profileData.formError
+    : undefined;
+const statusValues: UpdateUserStatusFormValues =
+  statusData && !statusData.success && statusData.userId === userId
+    ? statusData.values
+    : {
+        status: account?.status ?? "active",
+        banExpires: account?.banExpires?.toISOString(),
+        confirmation: "",
+      };
+const statusFieldErrors =
+  statusData && !statusData.success && statusData.userId === userId
+    ? {
+        ...normalizedStatusInputErrors,
+        ...statusData.fieldErrors,
+      }
+    : normalizedStatusInputErrors;
+const statusFormError =
+  statusData && !statusData.success && statusData.userId === userId
+    ? statusData.formError
+    : undefined;
+---
+
+<AdminShell session={session} title="Chi tiet nguoi dung" currentPath={Astro.url.pathname}>
+  <div class="space-y-6">
+    {
+      account && sessionSummary && audit ? (
+        <>
+          <UserDetailHeader account={account} />
+
+          <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(320px,420px)]">
+            <div class="space-y-6">
+              <UserProfileForm
+                account={account}
+                values={profileValues}
+                fieldErrors={profileFieldErrors}
+                inputErrors={profileInputErrors}
+                formError={profileFormError}
+                result={profileData && profileData.userId === account.id ? profileData : undefined}
+              />
+
+              <AdminPanel as="section" labelledBy="detail-role-title">
+                <div class="mb-4">
+                  <p class="text-sm font-semibold text-skyline-700">Vai tro</p>
+                  <h2 id="detail-role-title" class="mt-1 text-lg font-semibold text-ink-900">
+                    Phan quyen tai khoan
+                  </h2>
+                </div>
+                <RoleAssignmentForm
+                  account={account}
+                  result={updateRoleResult?.data}
+                />
+              </AdminPanel>
+
+              <UserStatusForm
+                account={account}
+                currentUserId={session.user.id}
+                values={statusValues}
+                fieldErrors={statusFieldErrors}
+                formError={statusFormError}
+                result={statusData && statusData.userId === account.id ? statusData : undefined}
+              />
+            </div>
+
+            <div class="space-y-6">
+              <UserSessionSummary
+                account={account}
+                currentUserId={session.user.id}
+                summary={sessionSummary}
+                result={revokeSessionsResult?.data}
+              />
+            </div>
+          </div>
+
+          <UserAuditList
+            account={account}
+            audit={audit}
+            selectedChangeType={selectedChangeType}
+          />
+        </>
+      ) : (
+        <AdminPanel as="section" spacious>
+          <AdminInlineMessage variant="warning" class="mb-4">
+            Khong tim thay tai khoan nguoi dung.
+          </AdminInlineMessage>
+          <AdminEmptyState>
+            Tai khoan khong ton tai hoac da khong con kha dung. Khong co du lieu audit nao duoc tai.
+          </AdminEmptyState>
+          <a href="/admin/users" class="focus-ring admin-button-secondary mt-4 inline-flex">
+            Quay lai danh sach
+          </a>
+        </AdminPanel>
+      )
+    }
+  </div>
+</AdminShell>

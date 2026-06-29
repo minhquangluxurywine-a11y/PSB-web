@@ -1,0 +1,269 @@
+---
+import { actions, isInputError } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPageHeader from "@components/admin/common/AdminPageHeader.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import AdminStatusBadge from "@components/admin/common/AdminStatusBadge.astro";
+import KnowledgeCategoryForm from "@components/admin/knowledge/KnowledgeCategoryForm.astro";
+import KnowledgeCategoryList from "@components/admin/knowledge/KnowledgeCategoryList.astro";
+import AdminShell from "@components/admin/layout/AdminShell.astro";
+import { requireRole } from "@server/auth/guards";
+import { CONTENT_ADMIN_ROLES } from "@server/auth/permissions";
+import {
+  getDefaultKnowledgeCategoryValues,
+  getKnowledgeCategoryAdminList,
+  getKnowledgeCategoryOptions,
+  getKnowledgeCategoryVisibilityFilter,
+  type KnowledgeCategoryVisibilityFilter,
+} from "@server/knowledge/queries";
+import type {
+  KnowledgeCategoryValues,
+  SaveKnowledgeCategoryResult,
+} from "@server/knowledge/knowledge.types";
+
+export const prerender = false;
+
+const visibilityFilters = [
+  { value: "all", label: "All" },
+  { value: "visible", label: "Visible" },
+  { value: "hidden", label: "Hidden" },
+  { value: "archived", label: "Archived" },
+] as const satisfies readonly { value: KnowledgeCategoryVisibilityFilter; label: string }[];
+
+function formString(formData: FormData, field: string) {
+  return formData.has(field) ? String(formData.get(field)) : "";
+}
+
+function getSubmittedCategoryValues(formData: FormData): KnowledgeCategoryValues {
+  const id = formString(formData, "id").trim() || undefined;
+  const visibility = getKnowledgeCategoryVisibilityFilter(
+    formString(formData, "visibility"),
+  );
+  const displayOrder = Number(formString(formData, "displayOrder"));
+
+  return {
+    id,
+    name: formString(formData, "name"),
+    slug: formString(formData, "slug"),
+    visibility: visibility === "all" ? "visible" : visibility,
+    displayOrder: Number.isFinite(displayOrder) ? displayOrder : 0,
+  };
+}
+
+const session = await requireRole(CONTENT_ADMIN_ROLES, Astro.request.headers);
+const submittedFormData =
+  Astro.request.method === "POST" ? await Astro.request.clone().formData() : null;
+const submittedValues = submittedFormData
+  ? getSubmittedCategoryValues(submittedFormData)
+  : null;
+const saveActionResult = Astro.getActionResult(
+  actions.knowledge.saveKnowledgeCategory,
+);
+const archiveActionResult = Astro.getActionResult(
+  actions.knowledge.archiveKnowledgeCategory,
+);
+const saveInputError = isInputError(saveActionResult?.error)
+  ? saveActionResult.error
+  : null;
+const saveInputErrors = saveInputError?.fields ?? {};
+const saveDisplayOrderInputValue =
+  saveInputError && submittedFormData
+    ? formString(submittedFormData, "displayOrder")
+    : undefined;
+const saveData = saveActionResult?.data;
+const archiveData = archiveActionResult?.data;
+const visibility = getKnowledgeCategoryVisibilityFilter(
+  Astro.url.searchParams.get("visibility"),
+);
+const search = Astro.url.searchParams.get("search")?.trim() ?? "";
+const createIntent = Astro.url.searchParams.get("action") === "create";
+const categories = await getKnowledgeCategoryAdminList({ visibility, search });
+const allCategories = await getKnowledgeCategoryAdminList({ visibility: "all" });
+const categoryOptions = await getKnowledgeCategoryOptions();
+const activeFilterParts = [
+  visibility === "all"
+    ? ""
+    : visibilityFilters.find((filter) => filter.value === visibility)?.label,
+  search ? `search "${search}"` : "",
+].filter(Boolean);
+const activeFilterLabel = activeFilterParts.join(", ") || "All";
+const hasActiveFilters = activeFilterParts.length > 0;
+const maxDisplayOrder =
+  allCategories.length > 0
+    ? Math.max(...allCategories.map((item) => item.displayOrder))
+    : 0;
+const nextDisplayOrder =
+  allCategories.length > 0
+    ? Math.min(maxDisplayOrder + 10, 9999)
+    : 10;
+const defaultCategoryValues: KnowledgeCategoryValues = {
+  ...getDefaultKnowledgeCategoryValues(),
+  displayOrder: nextDisplayOrder,
+};
+const inputErrorResult: SaveKnowledgeCategoryResult | undefined =
+  submittedValues && saveInputError
+    ? {
+        success: false,
+        values: submittedValues,
+        formError: "Check the highlighted category fields.",
+      }
+    : undefined;
+const effectiveSaveResult = saveData ?? inputErrorResult;
+const saveResultTargetsAnyExisting = Boolean(
+  effectiveSaveResult?.values.id &&
+    allCategories.some((item) => item.id === effectiveSaveResult.values.id),
+);
+const saveResultTargetsVisible = Boolean(
+  effectiveSaveResult?.values.id &&
+    categories.some((item) => item.id === effectiveSaveResult.values.id),
+);
+const newCategoryResult =
+  effectiveSaveResult && !saveResultTargetsAnyExisting
+    ? effectiveSaveResult
+    : undefined;
+const newCategoryValues = newCategoryResult
+  ? newCategoryResult.values
+  : defaultCategoryValues;
+const listSaveResult =
+  effectiveSaveResult && saveResultTargetsVisible ? effectiveSaveResult : undefined;
+const filteredSaveResult =
+  effectiveSaveResult && saveResultTargetsAnyExisting && !saveResultTargetsVisible
+    ? effectiveSaveResult
+    : undefined;
+const saveFormError =
+  saveActionResult?.error && !saveInputError
+    ? "Cannot save knowledge category right now."
+    : undefined;
+const archiveFormError =
+  archiveActionResult?.error ? "Cannot archive knowledge category right now." : undefined;
+const visibleCount = allCategories.filter((item) => item.visibility === "visible").length;
+const hiddenCount = allCategories.filter((item) => item.visibility === "hidden").length;
+const archivedCount = allCategories.filter((item) => item.visibility === "archived").length;
+const resetHref = "/admin/knowledge/categories";
+---
+
+<AdminShell session={session} title="Knowledge" currentPath={Astro.url.pathname}>
+  <div class="space-y-6">
+    <AdminPageHeader
+      eyebrow="Knowledge"
+      title="Knowledge categories"
+      description="Manage category names, slugs, visibility and ordering for knowledge article organization."
+      level="h1"
+    />
+
+    <AdminPanel as="section" labelledBy="knowledge-category-summary-title">
+      <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <div>
+          <h2 id="knowledge-category-summary-title" class="text-base font-semibold text-ink-900">
+            Category workflow
+          </h2>
+          <p class="mt-1 text-sm leading-6 text-ink-700">
+            Visible categories can appear on the public Knowledge page. Hidden and archived categories stay out of public filters.
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <AdminStatusBadge variant="success">{visibleCount} visible</AdminStatusBadge>
+          <AdminStatusBadge variant="warning">{hiddenCount} hidden</AdminStatusBadge>
+          <AdminStatusBadge variant="neutral">{archivedCount} archived</AdminStatusBadge>
+          <AdminStatusBadge variant="info">{categoryOptions.length} editor options</AdminStatusBadge>
+        </div>
+      </div>
+    </AdminPanel>
+
+    <AdminPanel as="section" labelledBy="knowledge-category-filters-title">
+      <form class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_14rem_auto]" method="GET">
+        <div>
+          <h2 id="knowledge-category-filters-title" class="text-base font-semibold text-ink-900">
+            Filter categories
+          </h2>
+          <label for="knowledge-category-search" class="mt-4 block text-sm font-medium text-ink-900">
+            Search
+          </label>
+          <input
+            id="knowledge-category-search"
+            class="form-field mt-2"
+            type="search"
+            name="search"
+            value={search}
+          />
+        </div>
+        <div>
+          <label for="knowledge-category-visibility-filter" class="block text-sm font-medium text-ink-900">
+            Visibility
+          </label>
+          <select
+            id="knowledge-category-visibility-filter"
+            class="form-field mt-2"
+            name="visibility"
+          >
+            {visibilityFilters.map((filter) => (
+              <option value={filter.value} selected={visibility === filter.value}>
+                {filter.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div class="flex flex-col gap-2 self-end">
+          <button type="submit" class="focus-ring admin-button-primary">
+            Apply
+          </button>
+          <a href={resetHref} class="focus-ring admin-button-secondary text-center">
+            Reset
+          </a>
+        </div>
+      </form>
+    </AdminPanel>
+
+    {
+      createIntent && (
+        <AdminInlineMessage variant="info">
+          Create mode opened from dashboard quick action.
+        </AdminInlineMessage>
+      )
+    }
+
+    {
+      saveFormError && (
+        <AdminInlineMessage variant="danger">
+          {saveFormError}
+        </AdminInlineMessage>
+      )
+    }
+
+    {
+      filteredSaveResult && (
+        <AdminInlineMessage variant={filteredSaveResult.success ? "success" : "danger"}>
+          {filteredSaveResult.success
+            ? "Category saved, but it does not match the current filter."
+            : filteredSaveResult.formError}
+        </AdminInlineMessage>
+      )
+    }
+
+    <AdminPanel as="section" labelledBy="knowledge-category-create-title" spacious>
+      <KnowledgeCategoryForm
+        values={newCategoryValues}
+        title="Create category"
+        description="New categories can be selected by article editors unless archived."
+        fieldErrors={newCategoryResult && !newCategoryResult.success ? newCategoryResult.fieldErrors : {}}
+        inputErrors={newCategoryResult ? saveInputErrors : {}}
+        formError={newCategoryResult && !newCategoryResult.success ? newCategoryResult.formError : undefined}
+        successMessage={newCategoryResult?.success ? newCategoryResult.message : undefined}
+        displayOrderInputValue={newCategoryResult ? saveDisplayOrderInputValue : undefined}
+      />
+    </AdminPanel>
+
+    <KnowledgeCategoryList
+      categories={categories}
+      saveResult={listSaveResult}
+      saveInputErrors={saveInputErrors}
+      saveDisplayOrderInputValue={saveDisplayOrderInputValue}
+      archiveResult={archiveData}
+      archiveFormError={archiveFormError}
+      isFiltered={hasActiveFilters}
+      activeFilterLabel={activeFilterLabel}
+      resetHref={resetHref}
+    />
+  </div>
+</AdminShell>

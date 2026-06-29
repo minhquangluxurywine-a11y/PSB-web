@@ -1,0 +1,61 @@
+---
+import ImagePlaceholder from "@components/ImagePlaceholder.astro";
+
+interface Props {
+  src?: string;
+  caption: string;
+  alt?: string;
+  class?: string;
+}
+
+const {
+  src,
+  caption,
+  alt = caption,
+  class: className = "",
+} = Astro.props as Props;
+const imageSrc = src?.trim();
+---
+
+{
+  imageSrc ? (
+    <div class={`relative overflow-hidden rounded-[8px] ${className}`} data-sample-media>
+      <img
+        src={imageSrc}
+        alt={alt}
+        class="absolute inset-0 h-full w-full rounded-[8px] border border-ink-900/10 object-cover shadow-sm"
+        loading="lazy"
+        data-sample-media-img
+      />
+      <div class="hidden h-full" data-sample-media-fallback>
+        <ImagePlaceholder caption={caption} class="h-full min-h-[inherit]" />
+      </div>
+    </div>
+  ) : (
+    <ImagePlaceholder caption={caption} class={className} />
+  )
+}
+
+<script is:inline>
+  for (const image of document.querySelectorAll("[data-sample-media-img]")) {
+    if (!(image instanceof HTMLImageElement) || image.dataset.sampleMediaBound === "true") {
+      continue;
+    }
+
+    image.dataset.sampleMediaBound = "true";
+
+    const showFallback = () => {
+      const wrapper = image.closest("[data-sample-media]");
+      const fallback = wrapper?.querySelector("[data-sample-media-fallback]");
+
+      image.classList.add("hidden");
+      fallback?.classList.remove("hidden");
+    };
+
+    image.addEventListener("error", showFallback);
+
+    if (image.complete && image.naturalWidth === 0) {
+      showFallback();
+    }
+  }
+</script>

@@ -1,0 +1,216 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1781961813331,
+      "tag": "0000_initial_auth",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1781963599539,
+      "tag": "0001_auth_account_unique",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1781964697993,
+      "tag": "0002_add_user_role",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1782015331125,
+      "tag": "0003_add_user_disablement",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1782024144254,
+      "tag": "0004_ambiguous_nocturne",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1782038391796,
+      "tag": "0005_military_leader",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1782044216351,
+      "tag": "0006_greedy_meteorite",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1782047144138,
+      "tag": "0007_smiling_the_initiative",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1782052531678,
+      "tag": "0008_wonderful_red_ghost",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1782054571946,
+      "tag": "0009_bouncy_toad_men",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1782096654463,
+      "tag": "0010_living_micromax",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1782100618479,
+      "tag": "0011_dazzling_sandman",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1782109379320,
+      "tag": "0012_great_preak",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1782137007404,
+      "tag": "0013_slimy_liz_osborn",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1782353995528,
+      "tag": "0014_colorful_human_robot",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1782358525433,
+      "tag": "0015_foamy_warpath",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1782376278730,
+      "tag": "0016_glamorous_ender_wiggin",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1782379062563,
+      "tag": "0017_clean_beast",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1782381885845,
+      "tag": "0018_yummy_human_robot",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1782393970785,
+      "tag": "0019_faithful_bloodscream",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1782454511621,
+      "tag": "0020_large_dormammu",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1782458388633,
+      "tag": "0021_elite_sabra",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1782489398480,
+      "tag": "0022_tense_pet_avengers",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1782537213553,
+      "tag": "0023_small_norman_osborn",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1782544901087,
+      "tag": "0024_plain_tenebrous",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1782546334217,
+      "tag": "0025_wild_tomorrow_man",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1782547913149,
+      "tag": "0026_strange_bullseye",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1782551342860,
+      "tag": "0027_wonderful_nova",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1782705068663,
+      "tag": "0028_user_audit_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1782708078570,
+      "tag": "0029_user_audit_change_type_check",
+      "breakpoints": true
+    }
+  ]
+}

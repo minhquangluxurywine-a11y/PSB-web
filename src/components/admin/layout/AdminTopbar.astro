@@ -1,0 +1,48 @@
+---
+import type { CurrentSession } from "@server/auth/session";
+import {
+  ADMIN_ROLE_LABELS,
+  type SessionWithRole,
+} from "@server/auth/roles";
+
+interface Props {
+  session: SessionWithRole<CurrentSession>;
+  title: string;
+}
+
+const { session, title } = Astro.props;
+const roleLabel = ADMIN_ROLE_LABELS[session.user.role];
+const accountLabel = session.user.name || session.user.email;
+---
+
+<header class="border-b border-[#e5dac3] bg-white" role="banner">
+  <div class="flex min-h-16 flex-col justify-center gap-3 px-4 py-3 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
+    <div class="min-w-0">
+      <p class="text-xs font-semibold uppercase tracking-[0.08em] text-skyline-700">
+        {roleLabel}
+      </p>
+      <h1 class="truncate text-lg font-semibold text-ink-900">{title}</h1>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="min-h-11 rounded-md border border-[#e5dac3] bg-honey-50 px-3 py-2 text-sm text-ink-700">
+        {accountLabel}
+      </span>
+      <a
+        class="focus-ring admin-button-secondary"
+        href="/"
+        aria-label="Mở website công khai PSB"
+      >
+        Xem website
+      </a>
+      <form method="post" action="/admin/logout">
+        <button
+          type="submit"
+          class="focus-ring admin-button-primary"
+        >
+          Đăng xuất
+        </button>
+      </form>
+    </div>
+  </div>
+</header>

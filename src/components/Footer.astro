@@ -1,0 +1,63 @@
+---
+import { Mail, MapPin, Phone } from "@lucide/astro";
+import { navigation } from "@config/site";
+import type { PublishedGlobalSettings } from "@server/settings/settings.types";
+
+interface Props {
+  settings: PublishedGlobalSettings;
+}
+
+const { settings } = Astro.props as Props;
+const phoneHref = `tel:${settings.hotline.replace(/\s+/g, "")}`;
+const fallbackMark = settings.shortName.slice(0, 3).toUpperCase();
+---
+
+<footer class="border-t border-ink-900/10 bg-ink-900 text-white">
+  <div class="container-page grid gap-10 py-12 lg:grid-cols-[1.4fr_1fr_1fr]">
+    <div>
+      <div class="mb-4 flex items-center gap-3">
+        {
+          settings.logoRef ? (
+            <img
+              src={settings.logoRef}
+              alt={`Logo ${settings.shortName}`}
+              class="size-11 rounded-[8px] border border-white/10 bg-white object-contain p-1"
+            />
+          ) : (
+            <span class="grid size-11 place-items-center rounded-[8px] bg-honey-200 text-sm font-black text-ink-900">
+              {fallbackMark}
+            </span>
+          )
+        }
+        <div>
+          <p class="font-extrabold">{settings.companyName}</p>
+          <p class="text-sm text-white/65">{settings.slogan}</p>
+        </div>
+      </div>
+      <p class="max-w-xl text-sm leading-7 text-white/72">{settings.description}</p>
+    </div>
+
+    <div>
+      <p class="mb-4 text-sm font-bold uppercase tracking-[0.12em] text-honey-200">Điều hướng</p>
+      <nav class="grid gap-2">
+        {navigation.map((item) => <a href={item.href} class="text-sm text-white/72 hover:text-white">{item.label}</a>)}
+      </nav>
+    </div>
+
+    <div>
+      <p class="mb-4 text-sm font-bold uppercase tracking-[0.12em] text-honey-200">Liên hệ</p>
+      <div class="grid gap-3 text-sm text-white/72">
+        <a class="flex items-center gap-2 hover:text-white" href={phoneHref}><Phone size={16} />{settings.hotline}</a>
+        <a class="flex items-center gap-2 hover:text-white" href={`mailto:${settings.email}`}><Mail size={16} />{settings.email}</a>
+        <p class="flex items-start gap-2"><MapPin class="mt-0.5" size={16} />{settings.address}</p>
+      </div>
+    </div>
+  </div>
+  <div class="border-t border-white/10 py-5">
+    <div class="container-page flex flex-col gap-2 text-xs text-white/55 sm:flex-row sm:items-center sm:justify-between">
+      <span>© 2026 {settings.shortName}. All rights reserved.</span>
+      <span>{settings.workingHours}</span>
+    </div>
+  </div>
+</footer>
+

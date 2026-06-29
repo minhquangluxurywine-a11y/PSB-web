@@ -1,0 +1,199 @@
+---
+import AdminPageHeader from "@components/admin/common/AdminPageHeader.astro";
+import LeadFilters from "@components/admin/leads/LeadFilters.astro";
+import LeadList from "@components/admin/leads/LeadList.astro";
+import AdminShell from "@components/admin/layout/AdminShell.astro";
+import { requireRole } from "@server/auth/guards";
+import { LEAD_ADMIN_ROLES } from "@server/auth/permissions";
+import {
+  getLeadDateFilter,
+  getLeadAdminListPage,
+  getLeadFilterOptions,
+  getLeadQueueFilter,
+  getLeadStatusFilter,
+} from "@server/leads/queries";
+import type { LeadStatusFilter } from "@server/leads/leads.types";
+
+export const prerender = false;
+
+const statusFilters = [
+  { value: "all", label: "Tất cả" },
+  { value: "new", label: "Mới" },
+  { value: "contacted", label: "Đã liên hệ" },
+  { value: "consulting", label: "Đang tư vấn" },
+  { value: "won", label: "Đã chốt" },
+  { value: "unqualified", label: "Không phù hợp" },
+] as const satisfies readonly { value: LeadStatusFilter; label: string }[];
+
+function normalizePageParam(value: string | null) {
+  const parsed = Number(value);
+
+  return Number.isFinite(parsed) ? Math.max(1, Math.trunc(parsed)) : 1;
+}
+
+function normalizeQueryText(value: string | null) {
+  return value?.trim() ?? "";
+}
+
+function buildLeadListHref({
+  status,
+  queue,
+  source,
+  field,
+  budget,
+  createdFrom,
+  createdTo,
+  search,
+  page,
+}: {
+  status: LeadStatusFilter;
+  queue: string;
+  source: string;
+  field: string;
+  budget: string;
+  createdFrom: string;
+  createdTo: string;
+  search: string;
+  page: number;
+}) {
+  const params = new URLSearchParams();
+
+  if (queue) {
+    params.set("queue", queue);
+  }
+
+  if (status !== "all") {
+    params.set("status", status);
+  }
+
+  if (source) {
+    params.set("source", source);
+  }
+
+  if (field) {
+    params.set("field", field);
+  }
+
+  if (budget) {
+    params.set("budget", budget);
+  }
+
+  if (createdFrom) {
+    params.set("createdFrom", createdFrom);
+  }
+
+  if (createdTo) {
+    params.set("createdTo", createdTo);
+  }
+
+  if (search) {
+    params.set("search", search);
+  }
+
+  if (page > 1) {
+    params.set("page", String(page));
+  }
+
+  const query = params.toString();
+
+  return query ? `/admin/leads?${query}` : "/admin/leads";
+}
+
+const session = await requireRole(LEAD_ADMIN_ROLES, Astro.request.headers);
+const status = getLeadStatusFilter(Astro.url.searchParams.get("status"));
+const requestedQueue = normalizeQueryText(Astro.url.searchParams.get("queue"));
+const queue = status === "all" && getLeadQueueFilter(requestedQueue) ? requestedQueue : "";
+const source = normalizeQueryText(Astro.url.searchParams.get("source"));
+const field = normalizeQueryText(Astro.url.searchParams.get("field"));
+const budget = normalizeQueryText(Astro.url.searchParams.get("budget"));
+const createdFrom = getLeadDateFilter(Astro.url.searchParams.get("createdFrom"));
+const createdTo = getLeadDateFilter(Astro.url.searchParams.get("createdTo"));
+const search = normalizeQueryText(Astro.url.searchParams.get("search"));
+const page = normalizePageParam(Astro.url.searchParams.get("page"));
+const filterOptions = await getLeadFilterOptions();
+const leadPage = await getLeadAdminListPage({
+  status,
+  queue,
+  source,
+  field,
+  budget,
+  createdFrom,
+  createdTo,
+  search,
+  page,
+});
+const activeFilterParts = [
+  queue === "follow-up" ? "hàng chờ follow-up" : "",
+  status === "all"
+    ? ""
+    : statusFilters.find((filter) => filter.value === status)?.label,
+  source ? `nguồn "${source}"` : "",
+  field ? `lĩnh vực "${field}"` : "",
+  budget ? `ngân sách "${budget}"` : "",
+  createdFrom ? `từ ${createdFrom}` : "",
+  createdTo ? `đến ${createdTo}` : "",
+  search ? `tìm "${search}"` : "",
+].filter(Boolean);
+const activeFilterLabel = activeFilterParts.join(", ") || "tất cả";
+const hasActiveFilters = activeFilterParts.length > 0;
+const previousPageHref = buildLeadListHref({
+  status,
+  queue,
+  source,
+  field,
+  budget,
+  createdFrom,
+  createdTo,
+  search,
+  page: Math.max(1, leadPage.page - 1),
+});
+const nextPageHref = buildLeadListHref({
+  status,
+  queue,
+  source,
+  field,
+  budget,
+  createdFrom,
+  createdTo,
+  search,
+  page: leadPage.page + 1,
+});
+---
+
+<AdminShell session={session} title="Lead tư vấn" currentPath={Astro.url.pathname}>
+  <div class="space-y-6">
+    <AdminPageHeader
+      eyebrow="Sales"
+      title="Lead tư vấn"
+      description="Xem lead mới và lọc danh sách theo nhu cầu xử lý của Admin hoặc Sales."
+      level="h1"
+    />
+
+    <LeadFilters
+      search={search}
+      status={status}
+      queue={queue}
+      source={source}
+      field={field}
+      budget={budget}
+      createdFrom={createdFrom}
+      createdTo={createdTo}
+      filterOptions={filterOptions}
+      resultCount={leadPage.totalCount}
+      resetHref="/admin/leads"
+    />
+
+    <LeadList
+      leads={leadPage.items}
+      isFiltered={hasActiveFilters}
+      activeFilterLabel={activeFilterLabel}
+      page={leadPage.page}
+      totalCount={leadPage.totalCount}
+      hasPreviousPage={leadPage.hasPreviousPage}
+      hasNextPage={leadPage.hasNextPage}
+      previousPageHref={previousPageHref}
+      nextPageHref={nextPageHref}
+      resetHref="/admin/leads"
+    />
+  </div>
+</AdminShell>

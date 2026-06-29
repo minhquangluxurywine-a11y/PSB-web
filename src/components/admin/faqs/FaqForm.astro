@@ -1,0 +1,189 @@
+---
+import { actions } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import {
+  FAQ_SUPPORTED_PAGE_SLUGS,
+  type FaqDraftFormValues,
+  type FaqDraftValues,
+  type FaqFieldErrors,
+} from "@server/faqs/faqs.types";
+
+type InputErrors = Partial<Record<keyof FaqDraftValues, string[]>>;
+
+interface Props {
+  values: FaqDraftFormValues;
+  title: string;
+  description?: string;
+  fieldErrors?: FaqFieldErrors;
+  inputErrors?: InputErrors;
+  formError?: string;
+  successMessage?: string;
+}
+
+const {
+  values,
+  title,
+  description,
+  fieldErrors = {},
+  inputErrors = {},
+  formError,
+  successMessage,
+} = Astro.props as Props;
+
+function errorFor(field: keyof FaqDraftValues) {
+  return fieldErrors[field] ?? inputErrors[field]?.[0];
+}
+
+const formId = values.id ? `faq-${values.id}` : "faq-new";
+const visibilityOptions = [
+  { value: "draft", label: "Draft" },
+  { value: "visible", label: "Visible" },
+  { value: "hidden", label: "Hidden" },
+  { value: "archived", label: "Archived" },
+];
+const pageLabels: Record<(typeof FAQ_SUPPORTED_PAGE_SLUGS)[number], string> = {
+  home: "Home",
+  "giai-phap": "Giai phap",
+  "lien-he": "Lien he",
+};
+---
+
+<form
+  method="POST"
+  action={actions.faqs.saveFaqDraft}
+  class="space-y-5"
+  novalidate
+  data-faq-draft-form
+>
+  <input type="hidden" name="_faqsAction" value="save-draft" />
+  {values.id && <input type="hidden" name="id" value={values.id} />}
+
+  <div>
+    <h3 class="text-base font-semibold text-ink-900">{title}</h3>
+    {description && <p class="mt-1 text-sm leading-6 text-ink-700">{description}</p>}
+  </div>
+
+  {
+    successMessage && (
+      <AdminInlineMessage variant="success">
+        {successMessage}
+      </AdminInlineMessage>
+    )
+  }
+
+  {
+    formError && (
+      <AdminInlineMessage variant="danger">
+        {formError}
+      </AdminInlineMessage>
+    )
+  }
+
+  <div class="grid gap-4">
+    <div>
+      <label for={`${formId}-question`} class="mb-2 flex items-center gap-2 text-sm font-medium text-ink-900">
+        <span>Question</span>
+        <span class="admin-status-badge admin-status-badge-info">Required</span>
+      </label>
+      <input
+        id={`${formId}-question`}
+        class="form-field"
+        type="text"
+        name="question"
+        value={values.question}
+        aria-invalid={Boolean(errorFor("question")) ? "true" : undefined}
+      />
+      {errorFor("question") && <p class="admin-field-message admin-field-message-error">{errorFor("question")}</p>}
+    </div>
+
+    <div>
+      <label for={`${formId}-answer`} class="mb-2 flex items-center gap-2 text-sm font-medium text-ink-900">
+        <span>Answer</span>
+        <span class="admin-status-badge admin-status-badge-info">Required</span>
+      </label>
+      <textarea
+        id={`${formId}-answer`}
+        class="form-field min-h-28"
+        name="answer"
+        aria-invalid={Boolean(errorFor("answer")) ? "true" : undefined}
+      >{values.answer}</textarea>
+      {errorFor("answer") && <p class="admin-field-message admin-field-message-error">{errorFor("answer")}</p>}
+    </div>
+
+    <div class="grid gap-4 md:grid-cols-2">
+      <div>
+        <label for={`${formId}-displayOrder`} class="mb-2 block text-sm font-medium text-ink-900">
+          Display order
+        </label>
+        <input
+          id={`${formId}-displayOrder`}
+          class="form-field"
+          type="number"
+          min="0"
+          max="9999"
+          step="1"
+          name="displayOrder"
+          value={values.displayOrder}
+          aria-invalid={Boolean(errorFor("displayOrder")) ? "true" : undefined}
+        />
+        <p class="admin-field-help">
+          Lower numbers appear first. Public pages use question and id as stable tie-breakers.
+        </p>
+        {errorFor("displayOrder") && <p class="admin-field-message admin-field-message-error">{errorFor("displayOrder")}</p>}
+      </div>
+
+      <div>
+        <label for={`${formId}-visibility`} class="mb-2 block text-sm font-medium text-ink-900">
+          Visibility
+        </label>
+        <select
+          id={`${formId}-visibility`}
+          class="form-field"
+          name="visibility"
+          aria-invalid={Boolean(errorFor("visibility")) ? "true" : undefined}
+        >
+          {visibilityOptions.map((option) => (
+            <option value={option.value} selected={values.visibility === option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        {errorFor("visibility") && <p class="admin-field-message admin-field-message-error">{errorFor("visibility")}</p>}
+      </div>
+    </div>
+
+    <fieldset
+      class="rounded-[8px] border border-ink-900/10 p-4"
+      aria-invalid={Boolean(errorFor("pageSlugs")) ? "true" : undefined}
+    >
+      <legend class="px-1 text-sm font-medium text-ink-900">
+        Page placement
+      </legend>
+      <div class="mt-3 grid gap-3 sm:grid-cols-3">
+        {FAQ_SUPPORTED_PAGE_SLUGS.map((pageSlug) => (
+          <label class="flex min-h-11 items-center gap-3 rounded-[8px] border border-ink-900/10 bg-white px-3 py-2 text-sm font-medium text-ink-800">
+            <input
+              type="checkbox"
+              name="pageSlugs"
+              value={pageSlug}
+              checked={values.pageSlugs.includes(pageSlug)}
+              class="size-4 rounded border-ink-300 text-honey-600"
+            />
+            <span>{pageLabels[pageSlug]}</span>
+          </label>
+        ))}
+      </div>
+      {errorFor("pageSlugs") && <p class="admin-field-message admin-field-message-error">{errorFor("pageSlugs")}</p>}
+    </fieldset>
+  </div>
+
+  <div class="flex flex-col gap-3 border-t border-ink-900/10 pt-5 sm:flex-row sm:items-center">
+    <button type="submit" class="focus-ring admin-button-primary">
+      Save FAQ draft
+    </button>
+    <p class="text-sm leading-6 text-ink-700">
+      Draft saves stay private until publish writes the public FAQ snapshot.
+    </p>
+  </div>
+</form>

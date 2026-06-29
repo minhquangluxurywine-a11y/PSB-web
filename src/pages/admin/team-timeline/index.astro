@@ -1,0 +1,365 @@
+---
+import { actions, isInputError } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPageHeader from "@components/admin/common/AdminPageHeader.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import AdminStatusBadge from "@components/admin/common/AdminStatusBadge.astro";
+import TeamMemberForm from "@components/admin/team-timeline/TeamMemberForm.astro";
+import TeamTimelineList from "@components/admin/team-timeline/TeamTimelineList.astro";
+import TimelineMilestoneForm from "@components/admin/team-timeline/TimelineMilestoneForm.astro";
+import AdminShell from "@components/admin/layout/AdminShell.astro";
+import { requireRole } from "@server/auth/guards";
+import { CONTENT_ADMIN_ROLES } from "@server/auth/permissions";
+import { getMediaPickerAssets } from "@server/media/queries";
+import {
+  getDefaultTeamMemberValues,
+  getDefaultTimelineMilestoneValues,
+  getTeamTimelineAdminModel,
+} from "@server/team-timeline/queries";
+import { isTeamTimelineVisibility } from "@server/team-timeline/schemas";
+import type {
+  TeamMemberDraftFormValues,
+  TeamMemberDraftValues,
+  TimelineMilestoneDraftFormValues,
+  TimelineMilestoneDraftValues,
+} from "@server/team-timeline/team-timeline.types";
+
+export const prerender = false;
+
+function formString(formData: FormData, field: string) {
+  return formData.has(field) ? String(formData.get(field)) : "";
+}
+
+function normalizeExpertiseInput(value: string) {
+  return [
+    ...new Set(
+      value
+        .split(/[\n,]/)
+        .map((item) => item.trim())
+        .filter(Boolean),
+    ),
+  ];
+}
+
+function getSubmittedTeamMemberValues(
+  formData: FormData,
+): TeamMemberDraftFormValues | null {
+  if (formString(formData, "_teamTimelineAction") !== "save-team") {
+    return null;
+  }
+
+  const id = formString(formData, "id").trim() || undefined;
+  const visibility = formString(formData, "visibility");
+  const expertiseInput = formString(formData, "expertise");
+
+  return {
+    id,
+    name: formString(formData, "name"),
+    roleTitle: formString(formData, "roleTitle"),
+    imageRef: formString(formData, "imageRef"),
+    expertise: normalizeExpertiseInput(expertiseInput),
+    expertiseInput,
+    shortDescription: formString(formData, "shortDescription"),
+    visibility: isTeamTimelineVisibility(visibility) ? visibility : "draft",
+    displayOrder: formString(formData, "displayOrder"),
+  };
+}
+
+function getSubmittedTimelineMilestoneValues(
+  formData: FormData,
+): TimelineMilestoneDraftFormValues | null {
+  if (formString(formData, "_teamTimelineAction") !== "save-timeline") {
+    return null;
+  }
+
+  const id = formString(formData, "id").trim() || undefined;
+  const visibility = formString(formData, "visibility");
+
+  return {
+    id,
+    periodLabel: formString(formData, "periodLabel"),
+    title: formString(formData, "title"),
+    description: formString(formData, "description"),
+    visibility: isTeamTimelineVisibility(visibility) ? visibility : "draft",
+    displayOrder: formString(formData, "displayOrder"),
+  };
+}
+
+interface TeamMemberFormResult {
+  success: boolean;
+  values: TeamMemberDraftFormValues;
+  fieldErrors?: Partial<Record<keyof TeamMemberDraftValues, string>>;
+  formError?: string;
+  retryable?: boolean;
+  message?: string;
+}
+
+interface TimelineMilestoneFormResult {
+  success: boolean;
+  values: TimelineMilestoneDraftFormValues;
+  fieldErrors?: Partial<Record<keyof TimelineMilestoneDraftValues, string>>;
+  formError?: string;
+  retryable?: boolean;
+  message?: string;
+}
+
+const session = await requireRole(CONTENT_ADMIN_ROLES, Astro.request.headers);
+const mediaPickerItems = await getMediaPickerAssets({ mediaKind: "image", limit: 100 });
+const submittedFormData =
+  Astro.request.method === "POST" ? await Astro.request.clone().formData() : null;
+const submittedTeamValues = submittedFormData
+  ? getSubmittedTeamMemberValues(submittedFormData)
+  : null;
+const submittedTimelineValues = submittedFormData
+  ? getSubmittedTimelineMilestoneValues(submittedFormData)
+  : null;
+
+const teamSaveActionResult = Astro.getActionResult(
+  actions.teamTimeline.saveTeamMemberDraft,
+);
+const teamPublishActionResult = Astro.getActionResult(
+  actions.teamTimeline.publishTeamMember,
+);
+const teamHideActionResult = Astro.getActionResult(
+  actions.teamTimeline.hideTeamMember,
+);
+const teamArchiveActionResult = Astro.getActionResult(
+  actions.teamTimeline.archiveTeamMember,
+);
+const teamUnhideActionResult = Astro.getActionResult(
+  actions.teamTimeline.unhideTeamMember,
+);
+const timelineSaveActionResult = Astro.getActionResult(
+  actions.teamTimeline.saveTimelineMilestoneDraft,
+);
+const timelinePublishActionResult = Astro.getActionResult(
+  actions.teamTimeline.publishTimelineMilestone,
+);
+const timelineHideActionResult = Astro.getActionResult(
+  actions.teamTimeline.hideTimelineMilestone,
+);
+const timelineArchiveActionResult = Astro.getActionResult(
+  actions.teamTimeline.archiveTimelineMilestone,
+);
+const timelineUnhideActionResult = Astro.getActionResult(
+  actions.teamTimeline.unhideTimelineMilestone,
+);
+
+const teamSaveInputErrors = isInputError(teamSaveActionResult?.error)
+  ? teamSaveActionResult.error.fields
+  : {};
+const timelineSaveInputErrors = isInputError(timelineSaveActionResult?.error)
+  ? timelineSaveActionResult.error.fields
+  : {};
+const teamSaveData = teamSaveActionResult?.data;
+const timelineSaveData = timelineSaveActionResult?.data;
+const teamPublishData = teamPublishActionResult?.data;
+const teamVisibilityData =
+  teamHideActionResult?.data ??
+  teamArchiveActionResult?.data ??
+  teamUnhideActionResult?.data;
+const timelinePublishData = timelinePublishActionResult?.data;
+const timelineVisibilityData =
+  timelineHideActionResult?.data ??
+  timelineArchiveActionResult?.data ??
+  timelineUnhideActionResult?.data;
+const model = await getTeamTimelineAdminModel();
+const visibleCount =
+  model.teamMembers.filter((item) => item.visibility === "visible").length +
+  model.timelineMilestones.filter((item) => item.visibility === "visible").length;
+const hiddenCount =
+  model.teamMembers.filter((item) => item.visibility === "hidden").length +
+  model.timelineMilestones.filter((item) => item.visibility === "hidden").length;
+const archivedCount =
+  model.teamMembers.filter((item) => item.visibility === "archived").length +
+  model.timelineMilestones.filter((item) => item.visibility === "archived").length;
+
+const teamSaveDataForForm: TeamMemberFormResult | undefined = teamSaveData
+  ? {
+      success: teamSaveData.success,
+      values: teamSaveData.values,
+      fieldErrors: teamSaveData.fieldErrors,
+      formError: teamSaveData.formError,
+      retryable: teamSaveData.retryable,
+      message: teamSaveData.message,
+    }
+  : undefined;
+const timelineSaveDataForForm: TimelineMilestoneFormResult | undefined =
+  timelineSaveData
+    ? {
+        success: timelineSaveData.success,
+        values: timelineSaveData.values,
+        fieldErrors: timelineSaveData.fieldErrors,
+        formError: timelineSaveData.formError,
+        retryable: timelineSaveData.retryable,
+        message: timelineSaveData.message,
+      }
+    : undefined;
+const teamInputErrorResult: TeamMemberFormResult | undefined =
+  submittedTeamValues && isInputError(teamSaveActionResult?.error)
+    ? {
+        success: false,
+        values: submittedTeamValues,
+        formError: "Check the highlighted team member fields.",
+      }
+    : undefined;
+const timelineInputErrorResult: TimelineMilestoneFormResult | undefined =
+  submittedTimelineValues && isInputError(timelineSaveActionResult?.error)
+    ? {
+        success: false,
+        values: submittedTimelineValues,
+        formError: "Check the highlighted timeline fields.",
+      }
+    : undefined;
+const effectiveTeamSaveResult = teamSaveDataForForm ?? teamInputErrorResult;
+const effectiveTimelineSaveResult =
+  timelineSaveDataForForm ?? timelineInputErrorResult;
+const teamSaveResultTargetsAnyExisting = Boolean(
+  effectiveTeamSaveResult?.values.id &&
+    model.teamMembers.some((item) => item.id === effectiveTeamSaveResult.values.id),
+);
+const timelineSaveResultTargetsAnyExisting = Boolean(
+  effectiveTimelineSaveResult?.values.id &&
+    model.timelineMilestones.some(
+      (item) => item.id === effectiveTimelineSaveResult.values.id,
+    ),
+);
+const newTeamResult =
+  effectiveTeamSaveResult && !teamSaveResultTargetsAnyExisting
+    ? effectiveTeamSaveResult
+    : undefined;
+const newTimelineResult =
+  effectiveTimelineSaveResult && !timelineSaveResultTargetsAnyExisting
+    ? effectiveTimelineSaveResult
+    : undefined;
+const newTeamValues = newTeamResult
+  ? newTeamResult.values
+  : getDefaultTeamMemberValues();
+const newTimelineValues = newTimelineResult
+  ? newTimelineResult.values
+  : getDefaultTimelineMilestoneValues();
+const listTeamSaveResult =
+  effectiveTeamSaveResult && teamSaveResultTargetsAnyExisting
+    ? effectiveTeamSaveResult
+    : undefined;
+const listTimelineSaveResult =
+  effectiveTimelineSaveResult && timelineSaveResultTargetsAnyExisting
+    ? effectiveTimelineSaveResult
+    : undefined;
+const teamSaveFormError =
+  teamSaveActionResult?.error && !isInputError(teamSaveActionResult.error)
+    ? "Cannot save team member right now."
+    : undefined;
+const timelineSaveFormError =
+  timelineSaveActionResult?.error && !isInputError(timelineSaveActionResult.error)
+    ? "Cannot save timeline milestone right now."
+    : undefined;
+const teamPublishFormError =
+  teamPublishActionResult?.error ? "Cannot publish team member right now." : undefined;
+const teamVisibilityFormError =
+  teamHideActionResult?.error ||
+  teamArchiveActionResult?.error ||
+  teamUnhideActionResult?.error
+    ? "Cannot update team member visibility right now."
+    : undefined;
+const timelinePublishFormError =
+  timelinePublishActionResult?.error
+    ? "Cannot publish timeline milestone right now."
+    : undefined;
+const timelineVisibilityFormError =
+  timelineHideActionResult?.error ||
+  timelineArchiveActionResult?.error ||
+  timelineUnhideActionResult?.error
+    ? "Cannot update timeline milestone visibility right now."
+    : undefined;
+---
+
+<AdminShell session={session} title="Team & Timeline" currentPath={Astro.url.pathname}>
+  <div class="space-y-6">
+    <AdminPageHeader
+      eyebrow="MVP-2"
+      title="Team & Timeline"
+      description="Manage About page team members and timeline milestones with explicit published snapshots."
+      level="h1"
+    />
+
+    <AdminPanel as="section" labelledBy="team-timeline-summary-title">
+      <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <div>
+          <h2 id="team-timeline-summary-title" class="text-base font-semibold text-ink-900">
+            About page content workflow
+          </h2>
+          <p class="mt-1 text-sm leading-6 text-ink-700">
+            Save keeps work in admin. Publish writes public snapshots. Hide removes entries from public About without deleting drafts.
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <AdminStatusBadge variant="success">{visibleCount} visible</AdminStatusBadge>
+          <AdminStatusBadge variant="warning">{hiddenCount} hidden</AdminStatusBadge>
+          <AdminStatusBadge variant="neutral">{archivedCount} archived</AdminStatusBadge>
+        </div>
+      </div>
+    </AdminPanel>
+
+    {
+      teamSaveFormError && (
+        <AdminInlineMessage variant="danger">
+          {teamSaveFormError}
+        </AdminInlineMessage>
+      )
+    }
+    {
+      timelineSaveFormError && (
+        <AdminInlineMessage variant="danger">
+          {timelineSaveFormError}
+        </AdminInlineMessage>
+      )
+    }
+
+    <div class="grid gap-6 xl:grid-cols-2">
+      <AdminPanel as="section" labelledBy="team-create-title" spacious>
+        <TeamMemberForm
+          values={newTeamValues}
+          title="Create team member draft"
+          description="New team members stay private until publish creates the public About snapshot."
+          fieldErrors={newTeamResult && !newTeamResult.success ? newTeamResult.fieldErrors : {}}
+          inputErrors={newTeamResult ? teamSaveInputErrors : {}}
+          formError={newTeamResult && !newTeamResult.success ? newTeamResult.formError : undefined}
+          successMessage={newTeamResult?.success ? newTeamResult.message : undefined}
+          mediaPickerItems={mediaPickerItems}
+        />
+      </AdminPanel>
+
+      <AdminPanel as="section" labelledBy="timeline-create-title" spacious>
+        <TimelineMilestoneForm
+          values={newTimelineValues}
+          title="Create timeline milestone draft"
+          description="New milestones stay private until publish creates the public About snapshot."
+          fieldErrors={newTimelineResult && !newTimelineResult.success ? newTimelineResult.fieldErrors : {}}
+          inputErrors={newTimelineResult ? timelineSaveInputErrors : {}}
+          formError={newTimelineResult && !newTimelineResult.success ? newTimelineResult.formError : undefined}
+          successMessage={newTimelineResult?.success ? newTimelineResult.message : undefined}
+        />
+      </AdminPanel>
+    </div>
+
+    <TeamTimelineList
+      teamMembers={model.teamMembers}
+      timelineMilestones={model.timelineMilestones}
+      teamSaveResult={listTeamSaveResult}
+      timelineSaveResult={listTimelineSaveResult}
+      teamSaveInputErrors={teamSaveInputErrors}
+      timelineSaveInputErrors={timelineSaveInputErrors}
+      teamPublishResult={teamPublishData}
+      teamVisibilityResult={teamVisibilityData}
+      timelinePublishResult={timelinePublishData}
+      timelineVisibilityResult={timelineVisibilityData}
+      teamPublishFormError={teamPublishFormError}
+      teamVisibilityFormError={teamVisibilityFormError}
+      timelinePublishFormError={timelinePublishFormError}
+      timelineVisibilityFormError={timelineVisibilityFormError}
+      mediaPickerItems={mediaPickerItems}
+    />
+  </div>
+</AdminShell>

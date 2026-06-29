@@ -1,0 +1,2060 @@
+﻿NO_VCS_REVIEW_BUNDLE: Story 3.2 pseudo-diff/full-content scope
+Review mode: full file-content because repository has no git metadata and story baseline_commit is NO_VCS.
+Only the files below are in scope. Line prefixes are original file line numbers.
+
+===== FILE: src/actions/content.ts =====
+   1: import { ActionError, defineAction } from "astro:actions";
+   2: 
+   3: import { requireRole } from "@server/auth/guards";
+   4: import { CONTENT_ADMIN_ROLES } from "@server/auth/permissions";
+   5: import type { SessionWithRole } from "@server/auth/roles";
+   6: import type { CurrentSession } from "@server/auth/session";
+   7: import { updatePageSeoHeroDraftSchema } from "@server/content/schemas";
+   8: import { updatePageSeoHeroDraft } from "@server/content/service";
+   9: 
+  10: async function requireContentAction(
+  11:   headers: Headers,
+  12:   message = "Không có quyền cập nhật nội dung trang.",
+  13: ) {
+  14:   try {
+  15:     return await requireRole(CONTENT_ADMIN_ROLES, headers);
+  16:   } catch (error) {
+  17:     if (error instanceof Response) {
+  18:       throw new ActionError({
+  19:         code: error.status === 303 ? "UNAUTHORIZED" : "FORBIDDEN",
+  20:         message,
+  21:       });
+  22:     }
+  23: 
+  24:     throw error;
+  25:   }
+  26: }
+  27: 
+  28: export const content = {
+  29:   updatePageSeoHeroDraft: defineAction({
+  30:     accept: "form",
+  31:     input: updatePageSeoHeroDraftSchema,
+  32:     handler: async (input, context) => {
+  33:       const session = (await requireContentAction(
+  34:         context.request.headers,
+  35:         "Không có quyền lưu SEO và hero của trang.",
+  36:       )) as SessionWithRole<CurrentSession>;
+  37: 
+  38:       return updatePageSeoHeroDraft(input, {
+  39:         actorUserId: session.user.id,
+  40:       });
+  41:     },
+  42:   }),
+  43: };
+
+===== FILE: src/actions/index.ts =====
+   1: import { content } from "./content";
+   2: import { media } from "./media";
+   3: import { settings } from "./settings";
+   4: import { users } from "./users";
+   5: 
+   6: export const server = {
+   7:   content,
+   8:   media,
+   9:   settings,
+  10:   users,
+  11: };
+
+===== FILE: src/db/schema/pages.ts =====
+   1: import { sql } from "drizzle-orm";
+   2: import {
+   3:   check,
+   4:   index,
+   5:   pgTable,
+   6:   text,
+   7:   timestamp,
+   8: } from "drizzle-orm/pg-core";
+   9: 
+  10: import { user } from "./auth";
+  11: 
+  12: export const pages = pgTable("pages",
+  13:   {
+  14:     id: text("id").primaryKey(),
+  15:     slug: text("slug").notNull().unique(),
+  16:     label: text("label").notNull(),
+  17:     publicPath: text("public_path").notNull(),
+  18:     status: text("status").notNull().default("draft"),
+  19:     seoTitle: text("seo_title"),
+  20:     metaDescription: text("meta_description"),
+  21:     heroEyebrow: text("hero_eyebrow"),
+  22:     heroTitle: text("hero_title"),
+  23:     heroDescription: text("hero_description"),
+  24:     primaryCtaLabel: text("primary_cta_label"),
+  25:     primaryCtaHref: text("primary_cta_href"),
+  26:     secondaryCtaLabel: text("secondary_cta_label"),
+  27:     secondaryCtaHref: text("secondary_cta_href"),
+  28:     heroMediaRef: text("hero_media_ref"),
+  29:     updatedByUserId: text("updated_by_user_id").references(() => user.id, {
+  30:       onDelete: "set null",
+  31:     }),
+  32:     publishedByUserId: text("published_by_user_id").references(() => user.id, {
+  33:       onDelete: "set null",
+  34:     }),
+  35:     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  36:     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  37:     publishedAt: timestamp("published_at", { withTimezone: true }),
+  38:   },
+  39:   (table) => [
+  40:     check(
+  41:       "pages_status_check",
+  42:       sql`${table.status} in ('draft', 'published') and (${table.status} <> 'published' or ${table.publishedAt} is not null)`,
+  43:     ),
+  44:     index("pages_status_updated_at_idx").on(table.status, table.updatedAt),
+  45:   ],
+  46: );
+
+===== FILE: drizzle/0010_living_micromax.sql =====
+   1: ALTER TABLE "pages" ADD COLUMN "seo_title" text;--> statement-breakpoint
+   2: ALTER TABLE "pages" ADD COLUMN "meta_description" text;--> statement-breakpoint
+   3: ALTER TABLE "pages" ADD COLUMN "hero_eyebrow" text;--> statement-breakpoint
+   4: ALTER TABLE "pages" ADD COLUMN "hero_title" text;--> statement-breakpoint
+   5: ALTER TABLE "pages" ADD COLUMN "hero_description" text;--> statement-breakpoint
+   6: ALTER TABLE "pages" ADD COLUMN "primary_cta_label" text;--> statement-breakpoint
+   7: ALTER TABLE "pages" ADD COLUMN "primary_cta_href" text;--> statement-breakpoint
+   8: ALTER TABLE "pages" ADD COLUMN "secondary_cta_label" text;--> statement-breakpoint
+   9: ALTER TABLE "pages" ADD COLUMN "secondary_cta_href" text;--> statement-breakpoint
+  10: ALTER TABLE "pages" ADD COLUMN "hero_media_ref" text;
+
+===== FILE: src/server/content/schemas.ts =====
+   1: import { z } from "zod";
+   2: 
+   3: import {
+   4:   IMAGE_MEDIA_EXTENSIONS,
+   5:   isSupportedMediaReference,
+   6: } from "@server/media/schemas";
+   7: import {
+   8:   isFixedPublicPageKey,
+   9:   type FixedPublicPageKey,
+  10: } from "./page-registry";
+  11: 
+  12: export const HERO_IMAGE_MEDIA_EXTENSIONS = IMAGE_MEDIA_EXTENSIONS.filter(
+  13:   (extension) => extension !== ".ico",
+  14: );
+  15: 
+  16: const ctaPairMessage = "Nhập cả nhãn và URL cho CTA, hoặc để trống cả hai.";
+  17: 
+  18: function trimmedString(max: number, message: string) {
+  19:   return z.string().trim().max(max, message);
+  20: }
+  21: 
+  22: function fixedPublicPageKey(value: unknown): value is FixedPublicPageKey {
+  23:   return typeof value === "string" && isFixedPublicPageKey(value.trim());
+  24: }
+  25: 
+  26: export function isSafeCtaHref(value: string) {
+  27:   const trimmed = value.trim();
+  28: 
+  29:   if (
+  30:     !trimmed ||
+  31:     trimmed === "#" ||
+  32:     trimmed.startsWith("//") ||
+  33:     trimmed.includes("\\")
+  34:   ) {
+  35:     return false;
+  36:   }
+  37: 
+  38:   if (trimmed.startsWith("#")) {
+  39:     return /^#[A-Za-z0-9][A-Za-z0-9_-]*$/.test(trimmed);
+  40:   }
+  41: 
+  42:   if (trimmed.startsWith("/")) {
+  43:     try {
+  44:       const url = new URL(trimmed, "https://psb.local");
+  45: 
+  46:       return url.hostname === "psb.local" && url.pathname.startsWith("/");
+  47:     } catch {
+  48:       return false;
+  49:     }
+  50:   }
+  51: 
+  52:   try {
+  53:     const url = new URL(trimmed);
+  54: 
+  55:     return Boolean(url.hostname) && (url.protocol === "http:" || url.protocol === "https:");
+  56:   } catch {
+  57:     return false;
+  58:   }
+  59: }
+  60: 
+  61: export function isHeroImageMediaReference(value: string) {
+  62:   return isSupportedMediaReference(value, HERO_IMAGE_MEDIA_EXTENSIONS);
+  63: }
+  64: 
+  65: function isBlankOrHeroImageMediaReference(value: string) {
+  66:   return value === "" || isHeroImageMediaReference(value);
+  67: }
+  68: 
+  69: function validateCtaPair(
+  70:   value: {
+  71:     primaryCtaLabel: string;
+  72:     primaryCtaHref: string;
+  73:     secondaryCtaLabel: string;
+  74:     secondaryCtaHref: string;
+  75:   },
+  76:   ctx: z.RefinementCtx,
+  77:   labelField: "primaryCtaLabel" | "secondaryCtaLabel",
+  78:   hrefField: "primaryCtaHref" | "secondaryCtaHref",
+  79: ) {
+  80:   const label = value[labelField];
+  81:   const href = value[hrefField];
+  82: 
+  83:   if ((label && !href) || (!label && href)) {
+  84:     ctx.addIssue({
+  85:       code: "custom",
+  86:       path: [label ? hrefField : labelField],
+  87:       message: ctaPairMessage,
+  88:     });
+  89:     return;
+  90:   }
+  91: 
+  92:   if (href && !isSafeCtaHref(href)) {
+  93:     ctx.addIssue({
+  94:       code: "custom",
+  95:       path: [hrefField],
+  96:       message: "URL CTA không hợp lệ.",
+  97:     });
+  98:   }
+  99: }
+ 100: 
+ 101: export const updatePageSeoHeroDraftSchema = z
+ 102:   .object({
+ 103:     pageSlug: z.custom<FixedPublicPageKey>(fixedPublicPageKey, {
+ 104:       message: "Trang không thuộc danh sách 6 trang cố định.",
+ 105:     }),
+ 106:     seoTitle: trimmedString(70, "Tiêu đề SEO không được vượt quá 70 ký tự."),
+ 107:     metaDescription: trimmedString(
+ 108:       170,
+ 109:       "Mô tả meta không được vượt quá 170 ký tự.",
+ 110:     ),
+ 111:     heroEyebrow: trimmedString(
+ 112:       120,
+ 113:       "Eyebrow hero không được vượt quá 120 ký tự.",
+ 114:     ),
+ 115:     heroTitle: trimmedString(
+ 116:       180,
+ 117:       "Tiêu đề hero không được vượt quá 180 ký tự.",
+ 118:     ),
+ 119:     heroDescription: trimmedString(
+ 120:       500,
+ 121:       "Mô tả hero không được vượt quá 500 ký tự.",
+ 122:     ),
+ 123:     primaryCtaLabel: trimmedString(
+ 124:       80,
+ 125:       "Nhãn nút chính không được vượt quá 80 ký tự.",
+ 126:     ),
+ 127:     primaryCtaHref: trimmedString(
+ 128:       2048,
+ 129:       "URL nút chính không được vượt quá 2048 ký tự.",
+ 130:     ),
+ 131:     secondaryCtaLabel: trimmedString(
+ 132:       80,
+ 133:       "Nhãn nút phụ không được vượt quá 80 ký tự.",
+ 134:     ),
+ 135:     secondaryCtaHref: trimmedString(
+ 136:       2048,
+ 137:       "URL nút phụ không được vượt quá 2048 ký tự.",
+ 138:     ),
+ 139:     heroMediaRef: trimmedString(
+ 140:       2048,
+ 141:       "Hero media không được vượt quá 2048 ký tự.",
+ 142:     ).refine(
+ 143:       isBlankOrHeroImageMediaReference,
+ 144:       "Hero media chỉ hỗ trợ SVG, PNG, WebP, JPG, JPEG hoặc AVIF.",
+ 145:     ),
+ 146:   })
+ 147:   .superRefine((value, ctx) => {
+ 148:     validateCtaPair(value, ctx, "primaryCtaLabel", "primaryCtaHref");
+ 149:     validateCtaPair(value, ctx, "secondaryCtaLabel", "secondaryCtaHref");
+ 150:   });
+ 151: 
+ 152: export type UpdatePageSeoHeroDraftInput = z.infer<
+ 153:   typeof updatePageSeoHeroDraftSchema
+ 154: >;
+
+===== FILE: src/server/content/service.ts =====
+   1: import { eq } from "drizzle-orm";
+   2: 
+   3: import { db } from "@db/client";
+   4: import { pages } from "@db/schema/pages";
+   5: import type {
+   6:   RevisionSnapshot,
+   7:   RevisionSnapshotPayload,
+   8:   RecordRevisionInput,
+   9: } from "@server/revisions/revisions.types";
+  10: import { recordRevision } from "@server/revisions/service";
+  11: import type {
+  12:   PageSeoHeroValues,
+  13:   UpdatePageSeoHeroDraftResult,
+  14: } from "./content.types";
+  15: import { getDefaultPageSeoHeroValues } from "./page-defaults";
+  16: import { getFixedPublicPageBySlug } from "./page-registry";
+  17: import type { UpdatePageSeoHeroDraftInput } from "./schemas";
+  18: 
+  19: type PageContentSelectClient = Pick<typeof db, "select">;
+  20: type PageContentInsertClient = Pick<typeof db, "insert">;
+  21: type PageContentWriteClient = PageContentSelectClient & PageContentInsertClient;
+  22: 
+  23: type PageSeoHeroRevisionRow = Pick<
+  24:   typeof pages.$inferSelect,
+  25:   | "id"
+  26:   | "slug"
+  27:   | "label"
+  28:   | "publicPath"
+  29:   | "status"
+  30:   | "seoTitle"
+  31:   | "metaDescription"
+  32:   | "heroEyebrow"
+  33:   | "heroTitle"
+  34:   | "heroDescription"
+  35:   | "primaryCtaLabel"
+  36:   | "primaryCtaHref"
+  37:   | "secondaryCtaLabel"
+  38:   | "secondaryCtaHref"
+  39:   | "heroMediaRef"
+  40:   | "updatedAt"
+  41:   | "publishedAt"
+  42: >;
+  43: 
+  44: interface UpdatePageSeoHeroDraftOptions {
+  45:   actorUserId: string;
+  46:   dbClient?: PageContentWriteClient;
+  47:   now?: Date;
+  48:   recordRevisionFn?: (input: RecordRevisionInput) => Promise<unknown>;
+  49: }
+  50: 
+  51: const saveFailureMessage = "Chưa lưu được nội dung trang. Thử lại.";
+  52: 
+  53: function toPageSeoHeroValues(
+  54:   input: UpdatePageSeoHeroDraftInput,
+  55: ): PageSeoHeroValues {
+  56:   return { ...input };
+  57: }
+  58: 
+  59: async function getPageSeoHeroRevisionRow(
+  60:   database: PageContentSelectClient,
+  61:   pageSlug: string,
+  62: ) {
+  63:   const [row] = (await database
+  64:     .select({
+  65:       id: pages.id,
+  66:       slug: pages.slug,
+  67:       label: pages.label,
+  68:       publicPath: pages.publicPath,
+  69:       status: pages.status,
+  70:       seoTitle: pages.seoTitle,
+  71:       metaDescription: pages.metaDescription,
+  72:       heroEyebrow: pages.heroEyebrow,
+  73:       heroTitle: pages.heroTitle,
+  74:       heroDescription: pages.heroDescription,
+  75:       primaryCtaLabel: pages.primaryCtaLabel,
+  76:       primaryCtaHref: pages.primaryCtaHref,
+  77:       secondaryCtaLabel: pages.secondaryCtaLabel,
+  78:       secondaryCtaHref: pages.secondaryCtaHref,
+  79:       heroMediaRef: pages.heroMediaRef,
+  80:       updatedAt: pages.updatedAt,
+  81:       publishedAt: pages.publishedAt,
+  82:     })
+  83:     .from(pages)
+  84:     .where(eq(pages.slug, pageSlug))
+  85:     .limit(1)) as PageSeoHeroRevisionRow[];
+  86: 
+  87:   return row ?? null;
+  88: }
+  89: 
+  90: function toSnapshotDate(value: Date | null | undefined) {
+  91:   return value ? value.toISOString() : null;
+  92: }
+  93: 
+  94: function toRevisionSnapshot(row: PageSeoHeroRevisionRow | null): RevisionSnapshot {
+  95:   if (!row) {
+  96:     return null;
+  97:   }
+  98: 
+  99:   return {
+ 100:     id: row.id,
+ 101:     slug: row.slug,
+ 102:     label: row.label,
+ 103:     publicPath: row.publicPath,
+ 104:     status: row.status,
+ 105:     seoTitle: row.seoTitle,
+ 106:     metaDescription: row.metaDescription,
+ 107:     heroEyebrow: row.heroEyebrow,
+ 108:     heroTitle: row.heroTitle,
+ 109:     heroDescription: row.heroDescription,
+ 110:     primaryCtaLabel: row.primaryCtaLabel,
+ 111:     primaryCtaHref: row.primaryCtaHref,
+ 112:     secondaryCtaLabel: row.secondaryCtaLabel,
+ 113:     secondaryCtaHref: row.secondaryCtaHref,
+ 114:     heroMediaRef: row.heroMediaRef,
+ 115:     updatedAt: toSnapshotDate(row.updatedAt),
+ 116:     publishedAt: toSnapshotDate(row.publishedAt),
+ 117:   };
+ 118: }
+ 119: 
+ 120: function toNewRevisionSnapshot(
+ 121:   values: PageSeoHeroValues,
+ 122:   {
+ 123:     label,
+ 124:     publicPath,
+ 125:     updatedAt,
+ 126:   }: {
+ 127:     label: string;
+ 128:     publicPath: string;
+ 129:     updatedAt: Date;
+ 130:   },
+ 131: ): RevisionSnapshotPayload {
+ 132:   return {
+ 133:     pageSlug: values.pageSlug,
+ 134:     label,
+ 135:     publicPath,
+ 136:     seoTitle: values.seoTitle,
+ 137:     metaDescription: values.metaDescription,
+ 138:     heroEyebrow: values.heroEyebrow,
+ 139:     heroTitle: values.heroTitle,
+ 140:     heroDescription: values.heroDescription,
+ 141:     primaryCtaLabel: values.primaryCtaLabel,
+ 142:     primaryCtaHref: values.primaryCtaHref,
+ 143:     secondaryCtaLabel: values.secondaryCtaLabel,
+ 144:     secondaryCtaHref: values.secondaryCtaHref,
+ 145:     heroMediaRef: values.heroMediaRef,
+ 146:     updatedAt: updatedAt.toISOString(),
+ 147:   };
+ 148: }
+ 149: 
+ 150: async function withPageContentDraftWrite<T>(
+ 151:   operation: (database: PageContentWriteClient) => Promise<T>,
+ 152: ) {
+ 153:   return db.transaction((tx) => operation(tx));
+ 154: }
+ 155: 
+ 156: export async function updatePageSeoHeroDraft(
+ 157:   input: UpdatePageSeoHeroDraftInput,
+ 158:   options: UpdatePageSeoHeroDraftOptions,
+ 159: ): Promise<UpdatePageSeoHeroDraftResult> {
+ 160:   const pageDefinition = getFixedPublicPageBySlug(input.pageSlug);
+ 161:   const values = toPageSeoHeroValues(input);
+ 162: 
+ 163:   if (!pageDefinition) {
+ 164:     return {
+ 165:       success: false,
+ 166:       values,
+ 167:       formError: "Trang không thuộc danh sách 6 trang cố định.",
+ 168:     };
+ 169:   }
+ 170: 
+ 171:   const persistDraft = async (
+ 172:     database: PageContentWriteClient,
+ 173:   ): Promise<UpdatePageSeoHeroDraftResult> => {
+ 174:     const updatedAt = options.now ?? new Date();
+ 175:     const previousSnapshot = toRevisionSnapshot(
+ 176:       await getPageSeoHeroRevisionRow(database, pageDefinition.slug),
+ 177:     );
+ 178:     const defaults = getDefaultPageSeoHeroValues(pageDefinition.slug);
+ 179:     const insertValues = {
+ 180:       id: pageDefinition.key,
+ 181:       slug: pageDefinition.slug,
+ 182:       label: pageDefinition.label,
+ 183:       publicPath: pageDefinition.publicPath,
+ 184:       status: "draft",
+ 185:       seoTitle: values.seoTitle,
+ 186:       metaDescription: values.metaDescription,
+ 187:       heroEyebrow: values.heroEyebrow,
+ 188:       heroTitle: values.heroTitle,
+ 189:       heroDescription: values.heroDescription,
+ 190:       primaryCtaLabel: values.primaryCtaLabel,
+ 191:       primaryCtaHref: values.primaryCtaHref,
+ 192:       secondaryCtaLabel: values.secondaryCtaLabel,
+ 193:       secondaryCtaHref: values.secondaryCtaHref,
+ 194:       heroMediaRef: values.heroMediaRef,
+ 195:       updatedByUserId: options.actorUserId,
+ 196:       updatedAt,
+ 197:     };
+ 198: 
+ 199:     await database
+ 200:       .insert(pages)
+ 201:       .values(insertValues)
+ 202:       .onConflictDoUpdate({
+ 203:         target: pages.id,
+ 204:         set: {
+ 205:           seoTitle: insertValues.seoTitle,
+ 206:           metaDescription: insertValues.metaDescription,
+ 207:           heroEyebrow: insertValues.heroEyebrow,
+ 208:           heroTitle: insertValues.heroTitle,
+ 209:           heroDescription: insertValues.heroDescription,
+ 210:           primaryCtaLabel: insertValues.primaryCtaLabel,
+ 211:           primaryCtaHref: insertValues.primaryCtaHref,
+ 212:           secondaryCtaLabel: insertValues.secondaryCtaLabel,
+ 213:           secondaryCtaHref: insertValues.secondaryCtaHref,
+ 214:           heroMediaRef: insertValues.heroMediaRef,
+ 215:           updatedByUserId: insertValues.updatedByUserId,
+ 216:           updatedAt: insertValues.updatedAt,
+ 217:         },
+ 218:       });
+ 219: 
+ 220:     const newSnapshot = toNewRevisionSnapshot(
+ 221:       {
+ 222:         ...defaults,
+ 223:         ...values,
+ 224:       },
+ 225:       {
+ 226:         label: pageDefinition.label,
+ 227:         publicPath: pageDefinition.publicPath,
+ 228:         updatedAt,
+ 229:       },
+ 230:     );
+ 231:     const revisionInput: RecordRevisionInput = {
+ 232:       entityType: "page_content",
+ 233:       entityId: pageDefinition.slug,
+ 234:       entityLabel: pageDefinition.label,
+ 235:       changeType: "draft_saved",
+ 236:       actorUserId: options.actorUserId,
+ 237:       previousSnapshot,
+ 238:       newSnapshot,
+ 239:     };
+ 240: 
+ 241:     if (options.recordRevisionFn) {
+ 242:       await options.recordRevisionFn(revisionInput);
+ 243:     } else {
+ 244:       await recordRevision(revisionInput, { dbClient: database });
+ 245:     }
+ 246: 
+ 247:     return {
+ 248:       success: true,
+ 249:       values,
+ 250:       message: "Bản nháp SEO và hero đã được lưu.",
+ 251:     };
+ 252:   };
+ 253: 
+ 254:   try {
+ 255:     if (options.dbClient) {
+ 256:       return await persistDraft(options.dbClient);
+ 257:     }
+ 258: 
+ 259:     return await withPageContentDraftWrite(persistDraft);
+ 260:   } catch {
+ 261:     return {
+ 262:       success: false,
+ 263:       values,
+ 264:       formError: saveFailureMessage,
+ 265:       retryable: true,
+ 266:     };
+ 267:   }
+ 268: }
+
+===== FILE: src/server/content/queries.ts =====
+   1: import { asc, eq } from "drizzle-orm";
+   2: 
+   3: import { db } from "@db/client";
+   4: import { user } from "@db/schema/auth";
+   5: import { pages } from "@db/schema/pages";
+   6: import type {
+   7:   AdminPublicPageListItem,
+   8:   PageSeoHeroValues,
+   9:   PublicPageLifecycleStatus,
+  10:   PublicPageStatusVariant,
+  11: } from "./content.types";
+  12: import { getDefaultPageSeoHeroValues } from "./page-defaults";
+  13: import {
+  14:   FIXED_PUBLIC_PAGES,
+  15:   getFixedPublicPageBySlug,
+  16:   type FixedPublicPageDefinition,
+  17: } from "./page-registry";
+  18: 
+  19: type PageSelectDbClient = Pick<typeof db, "select">;
+  20: 
+  21: interface PageContentReadOptions {
+  22:   dbClient?: PageSelectDbClient;
+  23: }
+  24: 
+  25: interface PersistedPageRow {
+  26:   id: string;
+  27:   slug: string;
+  28:   label: string;
+  29:   publicPath: string;
+  30:   status: string;
+  31:   updatedAt: Date;
+  32:   publishedAt: Date | null;
+  33:   updatedByUserId: string | null;
+  34:   updatedByEmail: string | null;
+  35:   updatedByName: string | null;
+  36: }
+  37: 
+  38: type PageSeoHeroRow = Pick<
+  39:   typeof pages.$inferSelect,
+  40:   | "seoTitle"
+  41:   | "metaDescription"
+  42:   | "heroEyebrow"
+  43:   | "heroTitle"
+  44:   | "heroDescription"
+  45:   | "primaryCtaLabel"
+  46:   | "primaryCtaHref"
+  47:   | "secondaryCtaLabel"
+  48:   | "secondaryCtaHref"
+  49:   | "heroMediaRef"
+  50: >;
+  51: 
+  52: const updatedAtFormatter = new Intl.DateTimeFormat("vi-VN", {
+  53:   dateStyle: "medium",
+  54:   timeStyle: "short",
+  55: });
+  56: 
+  57: function getUpdatedAtLabel(date: Date | null) {
+  58:   return date ? updatedAtFormatter.format(date) : "Chưa có cập nhật";
+  59: }
+  60: 
+  61: function getLifecycleStatus(row?: PersistedPageRow | null): PublicPageLifecycleStatus {
+  62:   if (!row) {
+  63:     return "setup_required";
+  64:   }
+  65: 
+  66:   if (row.status === "published") {
+  67:     if (row.publishedAt && row.updatedAt > row.publishedAt) {
+  68:       return "draft_changes";
+  69:     }
+  70: 
+  71:     return "published";
+  72:   }
+  73: 
+  74:   if (row.publishedAt && row.updatedAt > row.publishedAt) {
+  75:     return "draft_changes";
+  76:   }
+  77: 
+  78:   return "draft";
+  79: }
+  80: 
+  81: function getStatusPresentation(status: PublicPageLifecycleStatus): {
+  82:   label: string;
+  83:   variant: PublicPageStatusVariant;
+  84: } {
+  85:   switch (status) {
+  86:     case "published":
+  87:       return { label: "Công khai", variant: "success" };
+  88:     case "draft_changes":
+  89:       return { label: "Có thay đổi nháp", variant: "warning" };
+  90:     case "draft":
+  91:       return { label: "Nháp", variant: "info" };
+  92:     case "setup_required":
+  93:     default:
+  94:       return { label: "Chưa khởi tạo", variant: "warning" };
+  95:   }
+  96: }
+  97: 
+  98: function normalizeOptionalDisplayText(value?: string | null) {
+  99:   const normalized = value?.trim() ?? "";
+ 100:   return normalized || null;
+ 101: }
+ 102: 
+ 103: function toAdminPublicPageListItem(
+ 104:   definition: FixedPublicPageDefinition,
+ 105:   row?: PersistedPageRow | null,
+ 106: ): AdminPublicPageListItem {
+ 107:   const status = getLifecycleStatus(row);
+ 108:   const presentation = getStatusPresentation(status);
+ 109: 
+ 110:   return {
+ 111:     key: definition.key,
+ 112:     slug: definition.slug,
+ 113:     label: definition.label,
+ 114:     publicPath: definition.publicPath,
+ 115:     editorPath: definition.editorPath,
+ 116:     status,
+ 117:     statusLabel: presentation.label,
+ 118:     statusVariant: presentation.variant,
+ 119:     updatedAt: row?.updatedAt ?? null,
+ 120:     updatedAtLabel: getUpdatedAtLabel(row?.updatedAt ?? null),
+ 121:     updatedByUserId: row?.updatedByUserId ?? null,
+ 122:     updatedByEmail: normalizeOptionalDisplayText(row?.updatedByEmail),
+ 123:     updatedByName: normalizeOptionalDisplayText(row?.updatedByName),
+ 124:   };
+ 125: }
+ 126: 
+ 127: async function getPersistedPageRows({
+ 128:   dbClient = db,
+ 129: }: PageContentReadOptions = {}) {
+ 130:   return (await dbClient
+ 131:     .select({
+ 132:       id: pages.id,
+ 133:       slug: pages.slug,
+ 134:       label: pages.label,
+ 135:       publicPath: pages.publicPath,
+ 136:       status: pages.status,
+ 137:       updatedAt: pages.updatedAt,
+ 138:       publishedAt: pages.publishedAt,
+ 139:       updatedByUserId: pages.updatedByUserId,
+ 140:       updatedByEmail: user.email,
+ 141:       updatedByName: user.name,
+ 142:     })
+ 143:     .from(pages)
+ 144:     .leftJoin(user, eq(pages.updatedByUserId, user.id))
+ 145:     .orderBy(asc(pages.id))) as PersistedPageRow[];
+ 146: }
+ 147: 
+ 148: export async function getAdminPublicPageList(
+ 149:   options: PageContentReadOptions = {},
+ 150: ): Promise<AdminPublicPageListItem[]> {
+ 151:   const rowsBySlug = new Map(
+ 152:     (await getPersistedPageRows(options)).map((row) => [row.slug, row]),
+ 153:   );
+ 154: 
+ 155:   return FIXED_PUBLIC_PAGES.map((definition) =>
+ 156:     toAdminPublicPageListItem(definition, rowsBySlug.get(definition.slug)),
+ 157:   );
+ 158: }
+ 159: 
+ 160: export async function getAdminPublicPageBySlug(
+ 161:   slug: string,
+ 162:   options: PageContentReadOptions = {},
+ 163: ) {
+ 164:   const definition = getFixedPublicPageBySlug(slug);
+ 165: 
+ 166:   if (!definition) {
+ 167:     return null;
+ 168:   }
+ 169: 
+ 170:   const rows = await getAdminPublicPageList(options);
+ 171: 
+ 172:   return rows.find((row) => row.slug === definition.slug) ?? null;
+ 173: }
+ 174: 
+ 175: function toPageSeoHeroValues(
+ 176:   pageSlug: FixedPublicPageDefinition["slug"],
+ 177:   row?: PageSeoHeroRow | null,
+ 178: ): PageSeoHeroValues {
+ 179:   const defaults = getDefaultPageSeoHeroValues(pageSlug);
+ 180: 
+ 181:   if (!row) {
+ 182:     return defaults;
+ 183:   }
+ 184: 
+ 185:   return {
+ 186:     pageSlug,
+ 187:     seoTitle: row.seoTitle ?? defaults.seoTitle,
+ 188:     metaDescription: row.metaDescription ?? defaults.metaDescription,
+ 189:     heroEyebrow: row.heroEyebrow ?? defaults.heroEyebrow,
+ 190:     heroTitle: row.heroTitle ?? defaults.heroTitle,
+ 191:     heroDescription: row.heroDescription ?? defaults.heroDescription,
+ 192:     primaryCtaLabel: row.primaryCtaLabel ?? defaults.primaryCtaLabel,
+ 193:     primaryCtaHref: row.primaryCtaHref ?? defaults.primaryCtaHref,
+ 194:     secondaryCtaLabel: row.secondaryCtaLabel ?? defaults.secondaryCtaLabel,
+ 195:     secondaryCtaHref: row.secondaryCtaHref ?? defaults.secondaryCtaHref,
+ 196:     heroMediaRef: row.heroMediaRef ?? defaults.heroMediaRef,
+ 197:   };
+ 198: }
+ 199: 
+ 200: export async function getPageSeoHeroDraftBySlug(
+ 201:   slug: string,
+ 202:   { dbClient = db }: PageContentReadOptions = {},
+ 203: ): Promise<PageSeoHeroValues | null> {
+ 204:   const definition = getFixedPublicPageBySlug(slug);
+ 205: 
+ 206:   if (!definition) {
+ 207:     return null;
+ 208:   }
+ 209: 
+ 210:   const [row] = (await dbClient
+ 211:     .select({
+ 212:       seoTitle: pages.seoTitle,
+ 213:       metaDescription: pages.metaDescription,
+ 214:       heroEyebrow: pages.heroEyebrow,
+ 215:       heroTitle: pages.heroTitle,
+ 216:       heroDescription: pages.heroDescription,
+ 217:       primaryCtaLabel: pages.primaryCtaLabel,
+ 218:       primaryCtaHref: pages.primaryCtaHref,
+ 219:       secondaryCtaLabel: pages.secondaryCtaLabel,
+ 220:       secondaryCtaHref: pages.secondaryCtaHref,
+ 221:       heroMediaRef: pages.heroMediaRef,
+ 222:     })
+ 223:     .from(pages)
+ 224:     .leftJoin(user, eq(pages.updatedByUserId, user.id))
+ 225:     .where(eq(pages.slug, definition.slug))
+ 226:     .limit(1)) as PageSeoHeroRow[];
+ 227: 
+ 228:   return toPageSeoHeroValues(definition.slug, row ?? null);
+ 229: }
+
+===== FILE: src/components/admin/pages/PageSeoHeroForm.astro =====
+   1: ---
+   2: import { actions } from "astro:actions";
+   3: 
+   4: import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+   5: import AdminPanel from "@components/admin/common/AdminPanel.astro";
+   6: import type {
+   7:   PageSeoHeroFieldErrors,
+   8:   PageSeoHeroValues,
+   9: } from "@server/content/content.types";
+  10: 
+  11: type InputErrors = Partial<Record<keyof PageSeoHeroValues, string[]>>;
+  12: type FieldType = "text" | "textarea" | "url";
+  13: 
+  14: interface FieldDefinition {
+  15:   name: keyof PageSeoHeroValues;
+  16:   label: string;
+  17:   help: string;
+  18:   type?: FieldType;
+  19:   publishRequired?: boolean;
+  20:   warning?: {
+  21:     recommendedMax: number;
+  22:     hardMax: number;
+  23:     counterDataAttribute: "data-seo-title-count" | "data-meta-description-count";
+  24:   };
+  25: }
+  26: 
+  27: interface FieldSection {
+  28:   title: string;
+  29:   description: string;
+  30:   fields: FieldDefinition[];
+  31: }
+  32: 
+  33: interface Props {
+  34:   values: PageSeoHeroValues;
+  35:   fieldErrors?: PageSeoHeroFieldErrors;
+  36:   inputErrors?: InputErrors;
+  37:   formError?: string;
+  38:   successMessage?: string;
+  39: }
+  40: 
+  41: const {
+  42:   values,
+  43:   fieldErrors = {},
+  44:   inputErrors = {},
+  45:   formError,
+  46:   successMessage,
+  47: } = Astro.props as Props;
+  48: 
+  49: function errorFor(field: keyof PageSeoHeroValues) {
+  50:   return fieldErrors[field] ?? inputErrors[field]?.[0];
+  51: }
+  52: 
+  53: const sections: FieldSection[] = [
+  54:   {
+  55:     title: "SEO",
+  56:     description: "Metadata riêng của trang. Gợi ý độ dài giúp search snippet gọn hơn, hard cap dùng để chặn dữ liệu quá dài.",
+  57:     fields: [
+  58:       {
+  59:         name: "seoTitle",
+  60:         label: "Tiêu đề SEO",
+  61:         help: "Khuyến nghị tối đa 60 ký tự; hệ thống chặn khi vượt 70 ký tự.",
+  62:         publishRequired: true,
+  63:         warning: {
+  64:           recommendedMax: 60,
+  65:           hardMax: 70,
+  66:           counterDataAttribute: "data-seo-title-count",
+  67:         },
+  68:       },
+  69:       {
+  70:         name: "metaDescription",
+  71:         label: "Mô tả meta",
+  72:         help: "Khuyến nghị tối đa 160 ký tự; hệ thống chặn khi vượt 170 ký tự.",
+  73:         type: "textarea",
+  74:         publishRequired: true,
+  75:         warning: {
+  76:           recommendedMax: 160,
+  77:           hardMax: 170,
+  78:           counterDataAttribute: "data-meta-description-count",
+  79:         },
+  80:       },
+  81:     ],
+  82:   },
+  83:   {
+  84:     title: "Hero copy",
+  85:     description: "Nội dung chính ở đầu trang public. Giữ ngắn, rõ và đúng mục tiêu từng trang.",
+  86:     fields: [
+  87:       {
+  88:         name: "heroEyebrow",
+  89:         label: "Eyebrow hero",
+  90:         help: "Dòng ngắn phía trên tiêu đề hero, tối đa 120 ký tự.",
+  91:       },
+  92:       {
+  93:         name: "heroTitle",
+  94:         label: "Tiêu đề hero",
+  95:         help: "Tiêu đề chính của trang, tối đa 180 ký tự.",
+  96:         publishRequired: true,
+  97:       },
+  98:       {
+  99:         name: "heroDescription",
+ 100:         label: "Mô tả hero",
+ 101:         help: "Đoạn mô tả hỗ trợ tiêu đề hero, tối đa 500 ký tự.",
+ 102:         type: "textarea",
+ 103:       },
+ 104:     ],
+ 105:   },
+ 106:   {
+ 107:     title: "CTA",
+ 108:     description: "Mỗi CTA cần có cả nhãn và URL. URL chỉ nhận internal path/hash hoặc http(s).",
+ 109:     fields: [
+ 110:       {
+ 111:         name: "primaryCtaLabel",
+ 112:         label: "Nút chính",
+ 113:         help: "Nhãn CTA chính, tối đa 80 ký tự.",
+ 114:       },
+ 115:       {
+ 116:         name: "primaryCtaHref",
+ 117:         label: "URL nút chính",
+ 118:         help: "Ví dụ: /lien-he, /giai-phap#bang-gia, #bang-gia hoặc URL http(s).",
+ 119:         type: "url",
+ 120:       },
+ 121:       {
+ 122:         name: "secondaryCtaLabel",
+ 123:         label: "Nút phụ",
+ 124:         help: "Nhãn CTA phụ, tối đa 80 ký tự.",
+ 125:       },
+ 126:       {
+ 127:         name: "secondaryCtaHref",
+ 128:         label: "URL nút phụ",
+ 129:         help: "Để trống cả nhãn và URL nếu trang chưa cần CTA phụ.",
+ 130:         type: "url",
+ 131:       },
+ 132:     ],
+ 133:   },
+ 134:   {
+ 135:     title: "Hero media",
+ 136:     description: "MVP-1 dùng URL hoặc asset reference. Media picker đầy đủ thuộc story media sau.",
+ 137:     fields: [
+ 138:       {
+ 139:         name: "heroMediaRef",
+ 140:         label: "Hero media",
+ 141:         help: "Cho phép SVG, PNG, WebP, JPG, JPEG hoặc AVIF. Để trống nếu chưa có media chính thức.",
+ 142:       },
+ 143:     ],
+ 144:   },
+ 145: ];
+ 146: ---
+ 147: 
+ 148: <AdminPanel as="section" labelledBy="page-seo-hero-title" spacious>
+ 149:   <div class="mb-6 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+ 150:     <div>
+ 151:       <p class="text-sm font-semibold text-skyline-700">Admin / Editor</p>
+ 152:       <h2 id="page-seo-hero-title" class="mt-1 text-lg font-semibold text-ink-900">
+ 153:         SEO và hero
+ 154:       </h2>
+ 155:       <p class="mt-2 max-w-3xl text-sm leading-6 text-ink-700">
+ 156:         Lưu bản nháp SEO, hero, CTA và media reference cho trang cố định. Public website chưa thay đổi cho đến story publish.
+ 157:       </p>
+ 158:     </div>
+ 159:     <p
+ 160:       class="admin-status-badge admin-status-badge-warning self-start"
+ 161:       data-page-seo-hero-dirty-indicator
+ 162:       hidden
+ 163:     >
+ 164:       Có thay đổi chưa lưu.
+ 165:     </p>
+ 166:   </div>
+ 167: 
+ 168:   {
+ 169:     successMessage && (
+ 170:       <AdminInlineMessage variant="success" class="mb-4">
+ 171:         {successMessage}
+ 172:       </AdminInlineMessage>
+ 173:     )
+ 174:   }
+ 175: 
+ 176:   {
+ 177:     formError && (
+ 178:       <AdminInlineMessage variant="danger" class="mb-4">
+ 179:         {formError}
+ 180:       </AdminInlineMessage>
+ 181:     )
+ 182:   }
+ 183: 
+ 184:   <form
+ 185:     method="POST"
+ 186:     action={actions.content.updatePageSeoHeroDraft}
+ 187:     class="space-y-6"
+ 188:     data-page-seo-hero-form
+ 189:     novalidate
+ 190:   >
+ 191:     <input type="hidden" name="pageSlug" value={values.pageSlug} />
+ 192: 
+ 193:     {
+ 194:       sections.map((section) => (
+ 195:         <section class="border-t border-ink-900/10 pt-6 first:border-t-0 first:pt-0">
+ 196:           <div class="mb-4">
+ 197:             <h3 class="text-base font-semibold text-ink-900">{section.title}</h3>
+ 198:             <p class="mt-1 text-sm leading-6 text-ink-700">{section.description}</p>
+ 199:           </div>
+ 200: 
+ 201:           <div class="grid gap-4 lg:grid-cols-2">
+ 202:             {
+ 203:               section.fields.map((field) => {
+ 204:                 const error = errorFor(field.name);
+ 205:                 const fieldId = `page-seo-hero-${field.name}`;
+ 206:                 const helpId = `${fieldId}-help`;
+ 207:                 const errorId = `${fieldId}-error`;
+ 208:                 const counterId = field.warning ? `${fieldId}-counter` : undefined;
+ 209:                 const describedBy = [
+ 210:                   helpId,
+ 211:                   counterId,
+ 212:                   error ? errorId : undefined,
+ 213:                 ].filter(Boolean).join(" ");
+ 214:                 const isLongField =
+ 215:                   field.type === "textarea" ||
+ 216:                   field.name === "heroMediaRef";
+ 217:                 const counterAttributes = field.warning
+ 218:                   ? {
+ 219:                       "data-field-input": field.name,
+ 220:                       "data-recommended-max": String(field.warning.recommendedMax),
+ 221:                       "data-hard-max": String(field.warning.hardMax),
+ 222:                     }
+ 223:                   : {};
+ 224: 
+ 225:                 return (
+ 226:                   <div class={isLongField ? "lg:col-span-2" : ""}>
+ 227:                     <label for={fieldId} class="mb-2 flex items-center gap-2 text-sm font-medium text-ink-900">
+ 228:                       <span>{field.label}</span>
+ 229:                       <span class={`admin-status-badge ${field.publishRequired ? "admin-status-badge-info" : "admin-status-badge-neutral"}`}>
+ 230:                         {field.publishRequired ? "Bắt buộc khi publish" : "Tùy chọn"}
+ 231:                       </span>
+ 232:                     </label>
+ 233:                     {
+ 234:                       field.type === "textarea" ? (
+ 235:                         <textarea
+ 236:                           id={fieldId}
+ 237:                           class="form-field min-h-28"
+ 238:                           name={field.name}
+ 239:                           aria-invalid={Boolean(error) ? "true" : undefined}
+ 240:                           aria-describedby={describedBy}
+ 241:                           {...counterAttributes}
+ 242:                         >{values[field.name]}</textarea>
+ 243:                       ) : (
+ 244:                         <input
+ 245:                           id={fieldId}
+ 246:                           class="form-field"
+ 247:                           type={field.type ?? "text"}
+ 248:                           name={field.name}
+ 249:                           value={values[field.name]}
+ 250:                           aria-invalid={Boolean(error) ? "true" : undefined}
+ 251:                           aria-describedby={describedBy}
+ 252:                           {...counterAttributes}
+ 253:                         />
+ 254:                       )
+ 255:                     }
+ 256:                     <p id={helpId} class="admin-field-help">
+ 257:                       {field.help}
+ 258:                     </p>
+ 259:                     {
+ 260:                       field.warning && (
+ 261:                         <p id={counterId} class="admin-field-message text-ink-500" {...{ [field.warning.counterDataAttribute]: "" }}>
+ 262:                           0/{field.warning.hardMax} ký tự.
+ 263:                         </p>
+ 264:                       )
+ 265:                     }
+ 266:                     {
+ 267:                       error && (
+ 268:                         <p id={errorId} class="admin-field-message admin-field-message-error">
+ 269:                           {error}
+ 270:                         </p>
+ 271:                       )
+ 272:                     }
+ 273:                   </div>
+ 274:                 );
+ 275:               })
+ 276:             }
+ 277:           </div>
+ 278:         </section>
+ 279:       ))
+ 280:     }
+ 281: 
+ 282:     <div class="flex flex-col gap-3 border-t border-ink-900/10 pt-6 sm:flex-row sm:items-center">
+ 283:       <button type="submit" class="focus-ring admin-button-primary">
+ 284:         Lưu nháp SEO và hero
+ 285:       </button>
+ 286:       <p class="text-sm leading-6 text-ink-700">
+ 287:         Lưu bản nháp cho trang này; public website vẫn dùng nội dung đã publish hoặc hardcoded hiện tại.
+ 288:       </p>
+ 289:     </div>
+ 290:   </form>
+ 291: 
+ 292:   <script is:inline>
+ 293:     const pageSeoHeroForm = document.querySelector("[data-page-seo-hero-form]");
+ 294:     const pageSeoHeroDirtyIndicator = document.querySelector("[data-page-seo-hero-dirty-indicator]");
+ 295: 
+ 296:     if (
+ 297:       pageSeoHeroForm instanceof HTMLFormElement &&
+ 298:       pageSeoHeroDirtyIndicator instanceof HTMLElement
+ 299:     ) {
+ 300:       const counters = Array.from(
+ 301:         pageSeoHeroForm.querySelectorAll("[data-field-input]"),
+ 302:       );
+ 303:       const getSnapshot = () =>
+ 304:         new URLSearchParams(new FormData(pageSeoHeroForm)).toString();
+ 305:       const initialSnapshot = getSnapshot();
+ 306:       let isSubmitting = false;
+ 307: 
+ 308:       const updateDirtyState = () => {
+ 309:         const isDirty = getSnapshot() !== initialSnapshot;
+ 310:         pageSeoHeroDirtyIndicator.hidden = !isDirty;
+ 311:         pageSeoHeroForm.dataset.dirty = isDirty ? "true" : "false";
+ 312:       };
+ 313: 
+ 314:       const updateCounter = (input) => {
+ 315:         if (!(input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement)) {
+ 316:           return;
+ 317:         }
+ 318: 
+ 319:         const fieldName = input.dataset.fieldInput;
+ 320:         const counter = fieldName
+ 321:           ? pageSeoHeroForm.querySelector(`[data-${fieldName === "seoTitle" ? "seo-title" : "meta-description"}-count]`)
+ 322:           : null;
+ 323:         const recommendedMax = Number(input.dataset.recommendedMax ?? 0);
+ 324:         const hardMax = Number(input.dataset.hardMax ?? 0);
+ 325:         const count = input.value.length;
+ 326: 
+ 327:         if (!(counter instanceof HTMLElement) || !hardMax) {
+ 328:           return;
+ 329:         }
+ 330: 
+ 331:         counter.textContent =
+ 332:           count > recommendedMax
+ 333:             ? `${count}/${hardMax} ký tự. Đã vượt khuyến nghị ${recommendedMax} ký tự.`
+ 334:             : `${count}/${hardMax} ký tự.`;
+ 335:         counter.classList.toggle("admin-field-message-error", count > hardMax);
+ 336:         counter.classList.toggle("text-ink-500", count <= recommendedMax);
+ 337:         counter.classList.toggle("text-warning-700", count > recommendedMax && count <= hardMax);
+ 338:       };
+ 339: 
+ 340:       counters.forEach((input) => updateCounter(input));
+ 341:       pageSeoHeroForm.addEventListener("input", (event) => {
+ 342:         updateDirtyState();
+ 343:         updateCounter(event.target);
+ 344:       });
+ 345:       pageSeoHeroForm.addEventListener("change", updateDirtyState);
+ 346:       pageSeoHeroForm.addEventListener("submit", () => {
+ 347:         isSubmitting = true;
+ 348:       });
+ 349:       window.addEventListener("beforeunload", (event) => {
+ 350:         if (isSubmitting || pageSeoHeroForm.dataset.dirty !== "true") {
+ 351:           return;
+ 352:         }
+ 353: 
+ 354:         event.preventDefault();
+ 355:       });
+ 356:       updateDirtyState();
+ 357:     }
+ 358:   </script>
+ 359: </AdminPanel>
+
+===== FILE: src/server/content/page-defaults.ts =====
+   1: import type { PageSeoHeroValues } from "./content.types";
+   2: import type { FixedPublicPageKey } from "./page-registry";
+   3: 
+   4: const pageSeoHeroDefaults = {
+   5:   home: {
+   6:     pageSlug: "home",
+   7:     seoTitle: "Trang chủ",
+   8:     metaDescription:
+   9:       "PSB giúp chuyên gia xây dựng Website và Personal Branding System để tăng uy tín, thu hút khách hàng và phát triển thương hiệu dài hạn.",
+  10:     heroEyebrow: "Website & Personal Branding System",
+  11:     heroTitle: "Biến thương hiệu cá nhân thành tài sản kinh doanh trên Internet",
+  12:     heroDescription:
+  13:       "PSB giúp môi giới bất động sản, kế toán dịch vụ và luật sư sở hữu một hệ thống hoạt động 24/7 để giới thiệu năng lực và tạo cơ hội kinh doanh mới.",
+  14:     primaryCtaLabel: "Xem bảng giá",
+  15:     primaryCtaHref: "/giai-phap#bang-gia",
+  16:     secondaryCtaLabel: "Đăng ký tư vấn",
+  17:     secondaryCtaHref: "/lien-he",
+  18:     heroMediaRef: "",
+  19:   },
+  20:   "giai-phap": {
+  21:     pageSlug: "giai-phap",
+  22:     seoTitle: "Giải pháp",
+  23:     metaDescription:
+  24:       "Chọn giải pháp website và thương hiệu cá nhân phù hợp với giai đoạn phát triển của bạn.",
+  25:     heroEyebrow: "Service catalog",
+  26:     heroTitle: "Giải pháp xây dựng Website & Thương hiệu cá nhân",
+  27:     heroDescription:
+  28:       "Chọn đúng giải pháp phù hợp với giai đoạn phát triển của bạn, từ website giới thiệu đến hệ thống Personal Branding dài hạn.",
+  29:     primaryCtaLabel: "Xem gói dịch vụ",
+  30:     primaryCtaHref: "#bang-gia",
+  31:     secondaryCtaLabel: "Nhận tư vấn",
+  32:     secondaryCtaHref: "/lien-he",
+  33:     heroMediaRef: "",
+  34:   },
+  35:   "website-mau": {
+  36:     pageSlug: "website-mau",
+  37:     seoTitle: "Website mẫu",
+  38:     metaDescription:
+  39:       "Thư viện website mẫu cho môi giới bất động sản, kế toán, luật sư và chủ doanh nghiệp.",
+  40:     heroEyebrow: "Thư viện website mẫu",
+  41:     heroTitle: "Chọn Website Phù Hợp Với Ngành Nghề Của Bạn",
+  42:     heroDescription:
+  43:       "Website được thiết kế riêng cho môi giới bất động sản, kế toán, luật sư và chủ doanh nghiệp, giúp khách hàng hình dung nhanh điều họ muốn xây dựng.",
+  44:     primaryCtaLabel: "Xem website mẫu",
+  45:     primaryCtaHref: "#thu-vien",
+  46:     secondaryCtaLabel: "Nhận tư vấn",
+  47:     secondaryCtaHref: "/lien-he",
+  48:     heroMediaRef: "",
+  49:   },
+  50:   "kien-thuc": {
+  51:     pageSlug: "kien-thuc",
+  52:     seoTitle: "Kiến thức",
+  53:     metaDescription:
+  54:       "Thư viện kiến thức xây dựng thương hiệu cá nhân, website, marketing và phát triển khách hàng cho chuyên gia.",
+  55:     heroEyebrow: "Thư viện kiến thức",
+  56:     heroTitle: "Thư Viện Kiến Thức Xây Dựng Thương Hiệu Cá Nhân",
+  57:     heroDescription:
+  58:       "Chia sẻ kinh nghiệm thực chiến về Website, Personal Branding, Marketing và phát triển khách hàng dành cho môi giới BĐS, kế toán, luật sư và chủ doanh nghiệp.",
+  59:     primaryCtaLabel: "Xem bài viết",
+  60:     primaryCtaHref: "#bai-viet",
+  61:     secondaryCtaLabel: "Đăng ký tư vấn",
+  62:     secondaryCtaHref: "/lien-he",
+  63:     heroMediaRef: "",
+  64:   },
+  65:   "gioi-thieu": {
+  66:     pageSlug: "gioi-thieu",
+  67:     seoTitle: "Giới thiệu",
+  68:     metaDescription:
+  69:       "Câu chuyện PSB và triết lý xây dựng tài sản thương hiệu cá nhân cho chuyên gia.",
+  70:     heroEyebrow: "Về PSB",
+  71:     heroTitle: "Chúng tôi giúp chuyên gia xây dựng thương hiệu cá nhân trên Internet",
+  72:     heroDescription:
+  73:       "Website không phải là đích đến. Đó là nền tảng để tạo dựng niềm tin và phát triển sự nghiệp.",
+  74:     primaryCtaLabel: "Xem dịch vụ",
+  75:     primaryCtaHref: "/giai-phap",
+  76:     secondaryCtaLabel: "Đăng ký tư vấn",
+  77:     secondaryCtaHref: "/lien-he",
+  78:     heroMediaRef: "",
+  79:   },
+  80:   "lien-he": {
+  81:     pageSlug: "lien-he",
+  82:     seoTitle: "Liên hệ",
+  83:     metaDescription:
+  84:       "Đăng ký tư vấn miễn phí với PSB để bắt đầu xây dựng website và thương hiệu cá nhân.",
+  85:     heroEyebrow: "Liên hệ PSB",
+  86:     heroTitle: "Hãy Bắt Đầu Xây Dựng Thương Hiệu Cá Nhân Ngay Hôm Nay",
+  87:     heroDescription:
+  88:       "Dù bạn là môi giới bất động sản, kế toán dịch vụ, luật sư hay chủ doanh nghiệp, PSB sẵn sàng đồng hành để xây dựng Website & Personal Branding System phù hợp với mục tiêu của bạn.",
+  89:     primaryCtaLabel: "Đăng ký tư vấn miễn phí",
+  90:     primaryCtaHref: "#form-tu-van",
+  91:     secondaryCtaLabel: "Nhận bảng giá chi tiết",
+  92:     secondaryCtaHref: "/giai-phap#bang-gia",
+  93:     heroMediaRef: "",
+  94:   },
+  95: } as const satisfies Record<FixedPublicPageKey, PageSeoHeroValues>;
+  96: 
+  97: export function getDefaultPageSeoHeroValues(
+  98:   pageSlug: FixedPublicPageKey,
+  99: ): PageSeoHeroValues {
+ 100:   return { ...pageSeoHeroDefaults[pageSlug] };
+ 101: }
+
+===== FILE: src/pages/admin/pages/[slug].astro =====
+   1: ---
+   2: import { actions, isInputError } from "astro:actions";
+   3: 
+   4: import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+   5: import AdminPageHeader from "@components/admin/common/AdminPageHeader.astro";
+   6: import AdminPanel from "@components/admin/common/AdminPanel.astro";
+   7: import AdminStatusBadge from "@components/admin/common/AdminStatusBadge.astro";
+   8: import AdminShell from "@components/admin/layout/AdminShell.astro";
+   9: import PageSeoHeroForm from "@components/admin/pages/PageSeoHeroForm.astro";
+  10: import { requireRole } from "@server/auth/guards";
+  11: import { CONTENT_ADMIN_ROLES } from "@server/auth/permissions";
+  12: import type {
+  13:   AdminPublicPageListItem,
+  14:   PageSeoHeroValues,
+  15: } from "@server/content/content.types";
+  16: import {
+  17:   getAdminPublicPageBySlug,
+  18:   getPageSeoHeroDraftBySlug,
+  19: } from "@server/content/queries";
+  20: 
+  21: export const prerender = false;
+  22: 
+  23: function getSubmittedPageSeoHeroValues(
+  24:   formData: FormData,
+  25:   fallbackSlug: string,
+  26: ): PageSeoHeroValues {
+  27:   const getValue = (field: keyof PageSeoHeroValues) =>
+  28:     formData.has(field) ? String(formData.get(field)) : "";
+  29: 
+  30:   return {
+  31:     pageSlug: getValue("pageSlug") || fallbackSlug,
+  32:     seoTitle: getValue("seoTitle"),
+  33:     metaDescription: getValue("metaDescription"),
+  34:     heroEyebrow: getValue("heroEyebrow"),
+  35:     heroTitle: getValue("heroTitle"),
+  36:     heroDescription: getValue("heroDescription"),
+  37:     primaryCtaLabel: getValue("primaryCtaLabel"),
+  38:     primaryCtaHref: getValue("primaryCtaHref"),
+  39:     secondaryCtaLabel: getValue("secondaryCtaLabel"),
+  40:     secondaryCtaHref: getValue("secondaryCtaHref"),
+  41:     heroMediaRef: getValue("heroMediaRef"),
+  42:   } as PageSeoHeroValues;
+  43: }
+  44: 
+  45: const session = await requireRole(CONTENT_ADMIN_ROLES, Astro.request.headers);
+  46: const slug = Astro.params.slug ?? "";
+  47: const publicPage = await getAdminPublicPageBySlug(slug);
+  48: const submittedFormData =
+  49:   Astro.request.method === "POST" ? await Astro.request.clone().formData() : null;
+  50: const submittedValues = submittedFormData
+  51:   ? getSubmittedPageSeoHeroValues(submittedFormData, slug)
+  52:   : null;
+  53: const updateResult = Astro.getActionResult(
+  54:   actions.content.updatePageSeoHeroDraft,
+  55: );
+  56: const updateData = updateResult?.data;
+  57: const inputErrors = isInputError(updateResult?.error)
+  58:   ? updateResult.error.fields
+  59:   : {};
+  60: const hasInputErrors = isInputError(updateResult?.error);
+  61: const draftValues = publicPage ? await getPageSeoHeroDraftBySlug(slug) : null;
+  62: const pageSeoHeroValues =
+  63:   updateData
+  64:     ? updateData.values
+  65:     : submittedValues && hasInputErrors
+  66:       ? submittedValues
+  67:       : draftValues;
+  68: const pageSeoHeroFieldErrors =
+  69:   updateData && !updateData.success ? updateData.fieldErrors : {};
+  70: const pageSeoHeroFormError =
+  71:   updateData && !updateData.success
+  72:     ? updateData.formError
+  73:     : updateResult?.error && !hasInputErrors
+  74:       ? "Không thể cập nhật SEO và hero lúc này."
+  75:       : undefined;
+  76: const pageSeoHeroSuccessMessage =
+  77:   updateData && updateData.success ? updateData.message : undefined;
+  78: 
+  79: if (!publicPage) {
+  80:   Astro.response.status = 404;
+  81: }
+  82: 
+  83: function getLastEditorLabel(page: AdminPublicPageListItem) {
+  84:   const name = page.updatedByName?.trim();
+  85:   if (name) {
+  86:     return name;
+  87:   }
+  88: 
+  89:   const email = page.updatedByEmail?.trim();
+  90:   return email || "Chưa có người sửa";
+  91: }
+  92: ---
+  93: 
+  94: <AdminShell
+  95:   session={session}
+  96:   title={publicPage ? publicPage.label : "Không tìm thấy trang"}
+  97:   currentPath={Astro.url.pathname}
+  98: >
+  99:   <div class="space-y-6">
+ 100:     <AdminPageHeader
+ 101:       eyebrow="Page Editor"
+ 102:       title={publicPage ? publicPage.label : "Không tìm thấy trang"}
+ 103:       description={publicPage
+ 104:         ? "Editor shell dùng slug cố định cho Page Content. Các form nội dung chi tiết sẽ được triển khai theo từng story tiếp theo."
+ 105:         : "Slug này không thuộc 6 trang công khai cố định của PSB."}
+ 106:       level="h1"
+ 107:     />
+ 108: 
+ 109:     {
+ 110:       publicPage ? (
+ 111:         <>
+ 112:           <AdminPanel as="section" labelledBy="page-status-title">
+ 113:             <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+ 114:               <div>
+ 115:                 <h2 id="page-status-title" class="text-base font-semibold text-ink-900">
+ 116:                   Trạng thái nội dung
+ 117:                 </h2>
+ 118:                 <p class="mt-1 text-sm leading-6 text-ink-700">
+ 119:                   Route công khai:{" "}
+ 120:                   <a
+ 121:                     href={publicPage.publicPath}
+ 122:                     class="focus-ring rounded-sm text-skyline-700 underline-offset-4 hover:underline"
+ 123:                   >
+ 124:                     {publicPage.publicPath}
+ 125:                   </a>
+ 126:                 </p>
+ 127:               </div>
+ 128:               <AdminStatusBadge variant={publicPage.statusVariant}>
+ 129:                 {publicPage.statusLabel}
+ 130:               </AdminStatusBadge>
+ 131:             </div>
+ 132: 
+ 133:             <dl class="mt-6 grid gap-4 md:grid-cols-3">
+ 134:               <div>
+ 135:                 <dt class="text-xs font-semibold uppercase tracking-wide text-ink-500">
+ 136:                   Slug
+ 137:                 </dt>
+ 138:                 <dd class="mt-1 text-sm font-medium text-ink-900">{publicPage.slug}</dd>
+ 139:               </div>
+ 140:               <div>
+ 141:                 <dt class="text-xs font-semibold uppercase tracking-wide text-ink-500">
+ 142:                   Cập nhật gần nhất
+ 143:                 </dt>
+ 144:                 <dd class="mt-1 text-sm font-medium text-ink-900">
+ 145:                   {publicPage.updatedAtLabel}
+ 146:                 </dd>
+ 147:               </div>
+ 148:               <div>
+ 149:                 <dt class="text-xs font-semibold uppercase tracking-wide text-ink-500">
+ 150:                   Người sửa gần nhất
+ 151:                 </dt>
+ 152:                 <dd class="mt-1 text-sm font-medium text-ink-900">
+ 153:                   {getLastEditorLabel(publicPage)}
+ 154:                 </dd>
+ 155:               </div>
+ 156:             </dl>
+ 157:           </AdminPanel>
+ 158: 
+ 159:           {
+ 160:             pageSeoHeroValues && (
+ 161:               <PageSeoHeroForm
+ 162:                 values={pageSeoHeroValues}
+ 163:                 fieldErrors={pageSeoHeroFieldErrors}
+ 164:                 inputErrors={inputErrors}
+ 165:                 formError={pageSeoHeroFormError}
+ 166:                 successMessage={pageSeoHeroSuccessMessage}
+ 167:               />
+ 168:             )
+ 169:           }
+ 170: 
+ 171:           <AdminInlineMessage variant="info">
+ 172:             Story 3.3 sẽ thêm fixed section editor và visibility controls. Màn hình hiện tại chỉ lưu nháp SEO/hero, chưa preview và chưa thay đổi nội dung công khai.
+ 173:           </AdminInlineMessage>
+ 174:         </>
+ 175:       ) : (
+ 176:         <AdminInlineMessage variant="warning">
+ 177:           Không có trang công khai cố định nào dùng slug "{slug}". Quay lại danh sách Quản lý trang để chọn một trong 6 trang được hỗ trợ.
+ 178:         </AdminInlineMessage>
+ 179:       )
+ 180:     }
+ 181:   </div>
+ 182: </AdminShell>
+
+===== FILE: tests/e2e/admin-pages.spec.ts =====
+   1: import { readdirSync, readFileSync } from "node:fs";
+   2: import { join } from "node:path";
+   3: 
+   4: import { expect, test, type Page } from "@playwright/test";
+   5: 
+   6: import { canAccessAdminRoute } from "../../src/server/auth/permissions";
+   7: import {
+   8:   closeTestDb,
+   9:   ensureRoleTestAccount,
+  10:   hasRoleTestCredentials,
+  11:   TEST_ADMIN_EMAIL,
+  12:   TEST_ADMIN_PASSWORD,
+  13:   TEST_EDITOR_EMAIL,
+  14:   TEST_EDITOR_PASSWORD,
+  15:   TEST_SALES_EMAIL,
+  16:   TEST_SALES_PASSWORD,
+  17: } from "../support/admin-account";
+  18: import {
+  19:   FIXED_PUBLIC_PAGE_KEYS,
+  20:   FIXED_PUBLIC_PAGES,
+  21: } from "../../src/server/content/page-registry";
+  22: import { getDefaultPageSeoHeroValues } from "../../src/server/content/page-defaults";
+  23: import {
+  24:   getAdminPublicPageBySlug,
+  25:   getAdminPublicPageList,
+  26:   getPageSeoHeroDraftBySlug,
+  27: } from "../../src/server/content/queries";
+  28: import {
+  29:   isHeroImageMediaReference,
+  30:   isSafeCtaHref,
+  31:   updatePageSeoHeroDraftSchema,
+  32: } from "../../src/server/content/schemas";
+  33: import { updatePageSeoHeroDraft } from "../../src/server/content/service";
+  34: 
+  35: const adminRuntimeEnvConfigured = Boolean(
+  36:   process.env.DATABASE_URL &&
+  37:     process.env.BETTER_AUTH_SECRET &&
+  38:     process.env.BETTER_AUTH_URL,
+  39: );
+  40: 
+  41: const pageContentEnvConfigured = Boolean(
+  42:   adminRuntimeEnvConfigured && hasRoleTestCredentials(),
+  43: );
+  44: 
+  45: let pageContentReady = false;
+  46: let pageContentSetupError: unknown;
+  47: 
+  48: function readProjectFile(path: string) {
+  49:   return readFileSync(join(process.cwd(), path), "utf8");
+  50: }
+  51: 
+  52: function readDrizzleMigrations() {
+  53:   return readdirSync(join(process.cwd(), "drizzle"))
+  54:     .filter((fileName) => fileName.endsWith(".sql"))
+  55:     .sort()
+  56:     .map((fileName) => readProjectFile(`drizzle/${fileName}`))
+  57:     .join("\n");
+  58: }
+  59: 
+  60: function createPageSelectMock(rows: unknown[]) {
+  61:   return {
+  62:     select: () => ({
+  63:       from: () => ({
+  64:         leftJoin: () => ({
+  65:           orderBy: () => Promise.resolve(rows),
+  66:         }),
+  67:       }),
+  68:     }),
+  69:   } as never;
+  70: }
+  71: 
+  72: function createPageSeoHeroSelectMock(rows: unknown[]) {
+  73:   return {
+  74:     select: () => ({
+  75:       from: () => ({
+  76:         leftJoin: () => ({
+  77:           where: () => ({
+  78:             limit: () => Promise.resolve(rows),
+  79:           }),
+  80:         }),
+  81:       }),
+  82:     }),
+  83:   } as never;
+  84: }
+  85: 
+  86: function createPageSeoHeroWriteMock(existingRows: unknown[] = []) {
+  87:   const operations: unknown[] = [];
+  88:   const dbClient = {
+  89:     select: () => ({
+  90:       from: () => ({
+  91:         where: () => ({
+  92:           limit: () => Promise.resolve(existingRows),
+  93:         }),
+  94:       }),
+  95:     }),
+  96:     insert: (table: unknown) => ({
+  97:       values: (values: unknown) => {
+  98:         operations.push({ table, values });
+  99: 
+ 100:         return {
+ 101:           onConflictDoUpdate: (update: unknown) => {
+ 102:             operations.push({ update });
+ 103:             return Promise.resolve();
+ 104:           },
+ 105:         };
+ 106:       },
+ 107:     }),
+ 108:   } as never;
+ 109: 
+ 110:   return { dbClient, operations };
+ 111: }
+ 112: 
+ 113: function skipWhenPageContentUnavailable() {
+ 114:   test.skip(
+ 115:     !pageContentReady,
+ 116:     "Database-backed page content E2E environment is required",
+ 117:   );
+ 118: }
+ 119: 
+ 120: async function signIn(page: Page, email: string, password: string) {
+ 121:   await page.goto("/admin/login");
+ 122:   await page.getByLabel("Email").fill(email);
+ 123:   await page.getByLabel("Mật khẩu").fill(password);
+ 124:   await page.getByRole("button", { name: "Đăng nhập" }).click();
+ 125: 
+ 126:   await expect(page).toHaveURL(/\/admin\/?(?:[?#]|$)/);
+ 127:   await expect(page).not.toHaveURL(/\/admin\/login/);
+ 128: }
+ 129: 
+ 130: test.describe("admin page content model", () => {
+ 131:   test("keeps Page Content routes available to content roles only", () => {
+ 132:     expect(canAccessAdminRoute("admin", "/admin/pages")).toBe(true);
+ 133:     expect(canAccessAdminRoute("editor", "/admin/pages")).toBe(true);
+ 134:     expect(canAccessAdminRoute("sales", "/admin/pages")).toBe(false);
+ 135:     expect(canAccessAdminRoute("admin", "/admin/pages/home")).toBe(true);
+ 136:     expect(canAccessAdminRoute("editor", "/admin/pages/giai-phap")).toBe(true);
+ 137:     expect(canAccessAdminRoute("sales", "/admin/pages/home")).toBe(false);
+ 138:     expect(canAccessAdminRoute("admin", "/admin/pages-old")).toBe(false);
+ 139:   });
+ 140: 
+ 141:   test("defines exactly the six fixed public pages in product order", () => {
+ 142:     expect(FIXED_PUBLIC_PAGE_KEYS).toEqual([
+ 143:       "home",
+ 144:       "giai-phap",
+ 145:       "website-mau",
+ 146:       "kien-thuc",
+ 147:       "gioi-thieu",
+ 148:       "lien-he",
+ 149:     ]);
+ 150:     expect(FIXED_PUBLIC_PAGES.map((page) => page.label)).toEqual([
+ 151:       "Trang chủ",
+ 152:       "Giải pháp",
+ 153:       "Website mẫu",
+ 154:       "Kiến thức",
+ 155:       "Giới thiệu",
+ 156:       "Liên hệ",
+ 157:     ]);
+ 158:     expect(FIXED_PUBLIC_PAGES.map((page) => page.publicPath)).toEqual([
+ 159:       "/",
+ 160:       "/giai-phap",
+ 161:       "/website-mau",
+ 162:       "/kien-thuc",
+ 163:       "/gioi-thieu",
+ 164:       "/lien-he",
+ 165:     ]);
+ 166:   });
+ 167: 
+ 168:   test("returns six setup rows when persisted page rows are missing", async () => {
+ 169:     const rows = await getAdminPublicPageList({
+ 170:       dbClient: createPageSelectMock([]),
+ 171:     });
+ 172: 
+ 173:     expect(rows).toHaveLength(6);
+ 174:     expect(rows.map((row) => row.slug)).toEqual(FIXED_PUBLIC_PAGE_KEYS);
+ 175:     expect(rows[0]).toMatchObject({
+ 176:       key: "home",
+ 177:       slug: "home",
+ 178:       label: "Trang chủ",
+ 179:       publicPath: "/",
+ 180:       editorPath: "/admin/pages/home",
+ 181:       status: "setup_required",
+ 182:       statusLabel: "Chưa khởi tạo",
+ 183:       statusVariant: "warning",
+ 184:       updatedAt: null,
+ 185:       updatedAtLabel: "Chưa có cập nhật",
+ 186:       updatedByEmail: null,
+ 187:       updatedByName: null,
+ 188:     });
+ 189:   });
+ 190: 
+ 191:   test("maps persisted page status and last editor metadata", async () => {
+ 192:     const updatedAt = new Date("2026-06-21T08:30:00.000Z");
+ 193:     const rows = await getAdminPublicPageList({
+ 194:       dbClient: createPageSelectMock([
+ 195:         {
+ 196:           id: "home",
+ 197:           slug: "home",
+ 198:           label: "Trang chủ",
+ 199:           publicPath: "/",
+ 200:           status: "draft",
+ 201:           updatedAt,
+ 202:           publishedAt: null,
+ 203:           updatedByUserId: "user-1",
+ 204:           updatedByEmail: "editor@example.com",
+ 205:           updatedByName: "Editor",
+ 206:         },
+ 207:       ]),
+ 208:     });
+ 209: 
+ 210:     expect(rows[0]).toMatchObject({
+ 211:       status: "draft",
+ 212:       statusLabel: "Nháp",
+ 213:       statusVariant: "info",
+ 214:       updatedAt,
+ 215:       updatedByUserId: "user-1",
+ 216:       updatedByEmail: "editor@example.com",
+ 217:       updatedByName: "Editor",
+ 218:     });
+ 219:     expect(rows[0]?.updatedAtLabel).toEqual(expect.any(String));
+ 220:   });
+ 221: 
+ 222:   test("keeps legacy published rows published when the timestamp is missing", async () => {
+ 223:     const updatedAt = new Date("2026-06-21T08:30:00.000Z");
+ 224:     const rows = await getAdminPublicPageList({
+ 225:       dbClient: createPageSelectMock([
+ 226:         {
+ 227:           id: "home",
+ 228:           slug: "home",
+ 229:           label: "Trang chủ",
+ 230:           publicPath: "/",
+ 231:           status: "published",
+ 232:           updatedAt,
+ 233:           publishedAt: null,
+ 234:           updatedByUserId: null,
+ 235:           updatedByEmail: null,
+ 236:           updatedByName: null,
+ 237:         },
+ 238:       ]),
+ 239:     });
+ 240: 
+ 241:     expect(rows[0]).toMatchObject({
+ 242:       status: "published",
+ 243:       statusLabel: "Công khai",
+ 244:       statusVariant: "success",
+ 245:     });
+ 246:   });
+ 247: 
+ 248:   test("normalizes blank last editor metadata to fallback-ready values", async () => {
+ 249:     const rows = await getAdminPublicPageList({
+ 250:       dbClient: createPageSelectMock([
+ 251:         {
+ 252:           id: "home",
+ 253:           slug: "home",
+ 254:           label: "Trang chủ",
+ 255:           publicPath: "/",
+ 256:           status: "draft",
+ 257:           updatedAt: new Date("2026-06-21T08:30:00.000Z"),
+ 258:           publishedAt: null,
+ 259:           updatedByUserId: "user-1",
+ 260:           updatedByEmail: "  ",
+ 261:           updatedByName: "\t",
+ 262:         },
+ 263:       ]),
+ 264:     });
+ 265: 
+ 266:     expect(rows[0]).toMatchObject({
+ 267:       updatedByEmail: null,
+ 268:       updatedByName: null,
+ 269:     });
+ 270:   });
+ 271: 
+ 272:   test("resolves valid editor slugs and rejects unknown slugs", async () => {
+ 273:     const dbClient = createPageSelectMock([]);
+ 274: 
+ 275:     await expect(getAdminPublicPageBySlug("giai-phap", { dbClient }))
+ 276:       .resolves.toMatchObject({
+ 277:         key: "giai-phap",
+ 278:         label: "Giải pháp",
+ 279:         editorPath: "/admin/pages/giai-phap",
+ 280:       });
+ 281:     await expect(getAdminPublicPageBySlug("unknown", { dbClient })).resolves.toBeNull();
+ 282:   });
+ 283: 
+ 284:   test("schema and migrations include fixed page content status metadata", () => {
+ 285:     const pageSchema = readProjectFile("src/db/schema/pages.ts");
+ 286:     const schemaIndex = readProjectFile("src/db/schema/index.ts");
+ 287:     const migrations = readDrizzleMigrations();
+ 288: 
+ 289:     expect(schemaIndex).toContain('export * from "./pages"');
+ 290:     expect(pageSchema).toContain('pgTable("pages"');
+ 291:     expect(pageSchema).toContain('slug: text("slug").notNull().unique()');
+ 292:     expect(pageSchema).toContain('publicPath: text("public_path").notNull()');
+ 293:     expect(pageSchema).toContain('status: text("status").notNull().default("draft")');
+ 294:     expect(pageSchema).toContain('updatedByUserId: text("updated_by_user_id").references');
+ 295:     expect(pageSchema).toContain('publishedByUserId: text("published_by_user_id").references');
+ 296:     expect(pageSchema).toContain(
+ 297:       "${table.status} <> 'published' or ${table.publishedAt} is not null",
+ 298:     );
+ 299:     expect(pageSchema).toContain("pages_status_updated_at_idx");
+ 300:     expect(migrations).toContain('CREATE TABLE "pages"');
+ 301:     expect(migrations).toContain(
+ 302:       "\"pages\".\"status\" <> 'published' or \"pages\".\"published_at\" is not null",
+ 303:     );
+ 304: 
+ 305:     for (const columnName of [
+ 306:       "id",
+ 307:       "slug",
+ 308:       "label",
+ 309:       "public_path",
+ 310:       "status",
+ 311:       "updated_by_user_id",
+ 312:       "published_by_user_id",
+ 313:       "created_at",
+ 314:       "updated_at",
+ 315:       "published_at",
+ 316:     ]) {
+ 317:       expect(migrations).toContain(`"${columnName}"`);
+ 318:     }
+ 319:   });
+ 320: 
+ 321:   test("schema and migrations include SEO and hero draft fields", () => {
+ 322:     const pageSchema = readProjectFile("src/db/schema/pages.ts");
+ 323:     const migrations = readDrizzleMigrations();
+ 324: 
+ 325:     for (const [propertyName, columnName] of [
+ 326:       ["seoTitle", "seo_title"],
+ 327:       ["metaDescription", "meta_description"],
+ 328:       ["heroEyebrow", "hero_eyebrow"],
+ 329:       ["heroTitle", "hero_title"],
+ 330:       ["heroDescription", "hero_description"],
+ 331:       ["primaryCtaLabel", "primary_cta_label"],
+ 332:       ["primaryCtaHref", "primary_cta_href"],
+ 333:       ["secondaryCtaLabel", "secondary_cta_label"],
+ 334:       ["secondaryCtaHref", "secondary_cta_href"],
+ 335:       ["heroMediaRef", "hero_media_ref"],
+ 336:     ] as const) {
+ 337:       expect(pageSchema).toContain(`${propertyName}: text("${columnName}")`);
+ 338:       expect(migrations).toContain(`"${columnName}"`);
+ 339:     }
+ 340:   });
+ 341: });
+ 342: 
+ 343: test.describe("admin page SEO and hero editor model", () => {
+ 344:   const validSeoHeroInput = {
+ 345:     pageSlug: "home",
+ 346:     seoTitle: "Trang chủ PSB",
+ 347:     metaDescription: "PSB giúp chuyên gia xây dựng website và thương hiệu cá nhân.",
+ 348:     heroEyebrow: "Website & Personal Branding System",
+ 349:     heroTitle: "Biến thương hiệu cá nhân thành tài sản kinh doanh",
+ 350:     heroDescription: "PSB giúp chuyên gia sở hữu hệ thống online rõ ràng.",
+ 351:     primaryCtaLabel: "Xem bảng giá",
+ 352:     primaryCtaHref: "/giai-phap#bang-gia",
+ 353:     secondaryCtaLabel: "Đăng ký tư vấn",
+ 354:     secondaryCtaHref: "/lien-he",
+ 355:     heroMediaRef: "/assets/media/hero.webp",
+ 356:   } as const;
+ 357: 
+ 358:   test("validates fixed page slug, SEO caps, CTA pairs and hero image refs", () => {
+ 359:     expect(updatePageSeoHeroDraftSchema.safeParse(validSeoHeroInput).success)
+ 360:       .toBe(true);
+ 361:     expect(updatePageSeoHeroDraftSchema.safeParse({
+ 362:       ...validSeoHeroInput,
+ 363:       pageSlug: "unknown",
+ 364:     }).success).toBe(false);
+ 365:     expect(updatePageSeoHeroDraftSchema.safeParse({
+ 366:       ...validSeoHeroInput,
+ 367:       seoTitle: "x".repeat(71),
+ 368:     }).success).toBe(false);
+ 369:     expect(updatePageSeoHeroDraftSchema.safeParse({
+ 370:       ...validSeoHeroInput,
+ 371:       metaDescription: "x".repeat(171),
+ 372:     }).success).toBe(false);
+ 373:     expect(updatePageSeoHeroDraftSchema.safeParse({
+ 374:       ...validSeoHeroInput,
+ 375:       primaryCtaLabel: "Xem chi tiết",
+ 376:       primaryCtaHref: "",
+ 377:     }).success).toBe(false);
+ 378:     expect(updatePageSeoHeroDraftSchema.safeParse({
+ 379:       ...validSeoHeroInput,
+ 380:       secondaryCtaLabel: "",
+ 381:       secondaryCtaHref: "/lien-he",
+ 382:     }).success).toBe(false);
+ 383:     expect(updatePageSeoHeroDraftSchema.safeParse({
+ 384:       ...validSeoHeroInput,
+ 385:       primaryCtaHref: "javascript:alert(1)",
+ 386:     }).success).toBe(false);
+ 387:     expect(updatePageSeoHeroDraftSchema.safeParse({
+ 388:       ...validSeoHeroInput,
+ 389:       heroMediaRef: "/assets/media/guide.pdf",
+ 390:     }).success).toBe(false);
+ 391: 
+ 392:     expect(isSafeCtaHref("/lien-he")).toBe(true);
+ 393:     expect(isSafeCtaHref("/giai-phap#bang-gia")).toBe(true);
+ 394:     expect(isSafeCtaHref("#bang-gia")).toBe(true);
+ 395:     expect(isSafeCtaHref("https://psb.example/lien-he")).toBe(true);
+ 396:     expect(isSafeCtaHref("//psb.example/lien-he")).toBe(false);
+ 397:     expect(isSafeCtaHref("mailto:contact@example.com")).toBe(false);
+ 398:     expect(isSafeCtaHref("javascript:alert(1)")).toBe(false);
+ 399:     expect(isSafeCtaHref("/lien-he\\bad")).toBe(false);
+ 400: 
+ 401:     expect(isHeroImageMediaReference("/assets/media/hero.svg")).toBe(true);
+ 402:     expect(isHeroImageMediaReference("https://cdn.example/hero.avif")).toBe(true);
+ 403:     expect(isHeroImageMediaReference("/assets/media/guide.pdf")).toBe(false);
+ 404:     expect(isHeroImageMediaReference("/favicon.ico")).toBe(false);
+ 405:   });
+ 406: 
+ 407:   test("provides public-content defaults for every fixed editor page", () => {
+ 408:     for (const slug of FIXED_PUBLIC_PAGE_KEYS) {
+ 409:       const defaults = getDefaultPageSeoHeroValues(slug);
+ 410: 
+ 411:       expect(defaults.pageSlug).toBe(slug);
+ 412:       expect(defaults.seoTitle.length).toBeGreaterThan(0);
+ 413:       expect(defaults.metaDescription.length).toBeGreaterThan(0);
+ 414:       expect(defaults.heroTitle.length).toBeGreaterThan(0);
+ 415:       expect(defaults.primaryCtaLabel || defaults.secondaryCtaLabel).toBeTruthy();
+ 416:     }
+ 417:   });
+ 418: 
+ 419:   test("returns SEO and hero draft values from persisted rows or fallback defaults", async () => {
+ 420:     const fallback = await getPageSeoHeroDraftBySlug("home", {
+ 421:       dbClient: createPageSeoHeroSelectMock([]),
+ 422:     });
+ 423: 
+ 424:     expect(fallback).toMatchObject({
+ 425:       pageSlug: "home",
+ 426:       heroTitle: "Biến thương hiệu cá nhân thành tài sản kinh doanh trên Internet",
+ 427:     });
+ 428: 
+ 429:     const persisted = await getPageSeoHeroDraftBySlug("home", {
+ 430:       dbClient: createPageSeoHeroSelectMock([
+ 431:         {
+ 432:           seoTitle: "SEO đã lưu",
+ 433:           metaDescription: "Meta đã lưu",
+ 434:           heroEyebrow: "Eyebrow đã lưu",
+ 435:           heroTitle: "Hero đã lưu",
+ 436:           heroDescription: "Mô tả đã lưu",
+ 437:           primaryCtaLabel: "Nút chính",
+ 438:           primaryCtaHref: "/lien-he",
+ 439:           secondaryCtaLabel: "Nút phụ",
+ 440:           secondaryCtaHref: "/giai-phap",
+ 441:           heroMediaRef: "/assets/media/hero.png",
+ 442:         },
+ 443:       ]),
+ 444:     });
+ 445: 
+ 446:     expect(persisted).toMatchObject({
+ 447:       pageSlug: "home",
+ 448:       seoTitle: "SEO đã lưu",
+ 449:       heroTitle: "Hero đã lưu",
+ 450:       primaryCtaHref: "/lien-he",
+ 451:       heroMediaRef: "/assets/media/hero.png",
+ 452:     });
+ 453:   });
+ 454: 
+ 455:   test("saves page SEO and hero draft rows and records page_content revisions", async () => {
+ 456:     const revisionInputs: unknown[] = [];
+ 457:     const { dbClient } = createPageSeoHeroWriteMock();
+ 458:     const result = await updatePageSeoHeroDraft(validSeoHeroInput, {
+ 459:       actorUserId: "user-1",
+ 460:       dbClient,
+ 461:       recordRevisionFn: async (input: unknown) => {
+ 462:         revisionInputs.push(input);
+ 463:       },
+ 464:     });
+ 465: 
+ 466:     expect(result).toMatchObject({
+ 467:       success: true,
+ 468:       values: validSeoHeroInput,
+ 469:       message: "Bản nháp SEO và hero đã được lưu.",
+ 470:     });
+ 471:     expect(revisionInputs).toHaveLength(1);
+ 472:     expect(revisionInputs[0]).toMatchObject({
+ 473:       entityType: "page_content",
+ 474:       entityId: "home",
+ 475:       entityLabel: "Trang chủ",
+ 476:       changeType: "draft_saved",
+ 477:       actorUserId: "user-1",
+ 478:       newSnapshot: expect.objectContaining({
+ 479:         pageSlug: "home",
+ 480:         seoTitle: "Trang chủ PSB",
+ 481:         heroTitle: "Biến thương hiệu cá nhân thành tài sản kinh doanh",
+ 482:       }),
+ 483:     });
+ 484:   });
+ 485: });
+ 486: 
+ 487: test.describe("admin page content UI contract", () => {
+ 488:   test("renders fixed page list without destructive or builder affordances", () => {
+ 489:     const indexPage = readProjectFile("src/pages/admin/pages/index.astro");
+ 490:     const editorPage = readProjectFile("src/pages/admin/pages/[slug].astro");
+ 491: 
+ 492:     expect(indexPage).toContain("requireRole(CONTENT_ADMIN_ROLES");
+ 493:     expect(indexPage).toContain("getAdminPublicPageList");
+ 494:     expect(indexPage).toContain("AdminPageHeader");
+ 495:     expect(indexPage).toContain("AdminPanel");
+ 496:     expect(indexPage).toContain("AdminStatusBadge");
+ 497:     expect(indexPage).toContain("data-public-page-list");
+ 498:     expect(indexPage).toContain("Mở editor");
+ 499:     expect(indexPage).toContain("updatedByName?.trim()");
+ 500:     expect(indexPage).not.toContain("AdminPagePlaceholder");
+ 501:     expect(indexPage).not.toMatch(/delete|archive|create-new-page|duplicate|drag|drop/i);
+ 502:     expect(indexPage).not.toContain('method="post"');
+ 503: 
+ 504:     expect(editorPage).toContain("getAdminPublicPageBySlug");
+ 505:     expect(editorPage).toContain("getPageSeoHeroDraftBySlug");
+ 506:     expect(editorPage).toContain("CONTENT_ADMIN_ROLES");
+ 507:     expect(editorPage).toContain("getLastEditorLabel(publicPage)");
+ 508:     expect(editorPage).toContain("updatedByEmail?.trim()");
+ 509:     expect(editorPage).toContain("PageSeoHeroForm");
+ 510:     expect(editorPage).toContain("Story 3.3");
+ 511:     expect(editorPage).toContain("actions.content.updatePageSeoHeroDraft");
+ 512:     expect(editorPage).not.toContain("Publish");
+ 513:     expect(editorPage).not.toContain("PreviewToolbar");
+ 514:     expect(editorPage).not.toContain("SectionEditor");
+ 515:     expect(editorPage).not.toMatch(/delete|archive|create-new-page|duplicate|drag|drop/i);
+ 516:   });
+ 517: 
+ 518:   test("renders SEO and hero editor grouped by user intent", () => {
+ 519:     const editorPage = readProjectFile("src/pages/admin/pages/[slug].astro");
+ 520:     const editorForm = readProjectFile("src/components/admin/pages/PageSeoHeroForm.astro");
+ 521:     const actionIndex = readProjectFile("src/actions/index.ts");
+ 522:     const contentAction = readProjectFile("src/actions/content.ts");
+ 523:     const service = readProjectFile("src/server/content/service.ts");
+ 524:     const publicPages = [
+ 525:       "src/pages/index.astro",
+ 526:       "src/pages/giai-phap.astro",
+ 527:       "src/pages/website-mau.astro",
+ 528:       "src/pages/kien-thuc.astro",
+ 529:       "src/pages/gioi-thieu.astro",
+ 530:       "src/pages/lien-he.astro",
+ 531:     ].map(readProjectFile).join("\n");
+ 532: 
+ 533:     expect(actionIndex).toContain('import { content } from "./content"');
+ 534:     expect(actionIndex).toContain("content,");
+ 535:     expect(contentAction).toContain("updatePageSeoHeroDraft");
+ 536:     expect(contentAction).toContain("CONTENT_ADMIN_ROLES");
+ 537:     expect(service).toContain('entityType: "page_content"');
+ 538:     expect(service).toContain('changeType: "draft_saved"');
+ 539:     expect(editorPage).toContain("getPageSeoHeroDraftBySlug");
+ 540:     expect(editorPage).toContain("PageSeoHeroForm");
+ 541:     expect(editorForm).toContain("Tiêu đề SEO");
+ 542:     expect(editorForm).toContain("Mô tả meta");
+ 543:     expect(editorForm).toContain("Eyebrow hero");
+ 544:     expect(editorForm).toContain("Tiêu đề hero");
+ 545:     expect(editorForm).toContain("Mô tả hero");
+ 546:     expect(editorForm).toContain("Nút chính");
+ 547:     expect(editorForm).toContain("Nút phụ");
+ 548:     expect(editorForm).toContain("Hero media");
+ 549:     expect(editorForm).toContain("data-page-seo-hero-form");
+ 550:     expect(editorForm).toContain("beforeunload");
+ 551:     expect(editorForm).toContain("data-seo-title-count");
+ 552:     expect(editorForm).toContain("data-meta-description-count");
+ 553:     expect(publicPages).not.toContain("getPageSeoHeroDraftBySlug");
+ 554:     expect(publicPages).not.toContain("actions.content");
+ 555:   });
+ 556: });
+ 557: 
+ 558: test.describe("admin page content by role", () => {
+ 559:   test.beforeAll(async () => {
+ 560:     if (pageContentEnvConfigured) {
+ 561:       try {
+ 562:         await ensureRoleTestAccount("admin");
+ 563:         await ensureRoleTestAccount("editor");
+ 564:         await ensureRoleTestAccount("sales");
+ 565:         pageContentReady = true;
+ 566:       } catch (error) {
+ 567:         pageContentSetupError = error;
+ 568:       } finally {
+ 569:         await closeTestDb();
+ 570:       }
+ 571:     }
+ 572:   });
+ 573: 
+ 574:   test("requires DB-backed page content E2E environment in CI", async () => {
+ 575:     if (!process.env.CI) {
+ 576:       test.skip(true, "Only enforced in CI");
+ 577:     }
+ 578: 
+ 579:     expect(pageContentEnvConfigured).toBe(true);
+ 580:     expect(pageContentSetupError).toBeUndefined();
+ 581:     expect(pageContentReady).toBe(true);
+ 582:   });
+ 583: 
+ 584:   test("redirects unauthenticated direct page content URLs before rendering", async ({
+ 585:     page,
+ 586:   }) => {
+ 587:     test.skip(
+ 588:       !adminRuntimeEnvConfigured,
+ 589:       "Admin auth runtime environment is required",
+ 590:     );
+ 591: 
+ 592:     await page.goto("/admin/pages");
+ 593:     await expect(page).toHaveURL(/\/admin\/login(?:[?#]|$)/);
+ 594:     await expect(page.locator("[data-public-page-list]")).toHaveCount(0);
+ 595:     await expect(page.getByText("Trang chủ")).toHaveCount(0);
+ 596: 
+ 597:     await page.goto("/admin/pages/home");
+ 598:     await expect(page).toHaveURL(/\/admin\/login(?:[?#]|$)/);
+ 599:     await expect(page.getByRole("heading", { name: "Trang chủ" })).toHaveCount(0);
+ 600:     await expect(page.getByText("Story 3.2")).toHaveCount(0);
+ 601:   });
+ 602: 
+ 603:   test("Admin and Editor can open the six-page list and editor shell, Sales is denied", async ({
+ 604:     page,
+ 605:   }) => {
+ 606:     skipWhenPageContentUnavailable();
+ 607: 
+ 608:     await signIn(page, TEST_ADMIN_EMAIL, TEST_ADMIN_PASSWORD);
+ 609:     await page.goto("/admin/pages");
+ 610: 
+ 611:     await expect(page.getByRole("heading", { name: "Quản lý trang" })).toBeVisible();
+ 612:     await expect(page.locator("[data-public-page-list] tbody tr")).toHaveCount(6);
+ 613:     await expect(page.getByRole("link", { name: "Mở editor Trang chủ" }))
+ 614:       .toHaveAttribute("href", "/admin/pages/home");
+ 615: 
+ 616:     await page.getByRole("link", { name: "Mở editor Trang chủ" }).click();
+ 617:     await expect(page).toHaveURL(/\/admin\/pages\/home/);
+ 618:     await expect(page.getByRole("heading", { name: "Trang chủ" })).toBeVisible();
+ 619: 
+ 620:     await page.getByRole("button", { name: "Đăng xuất" }).click();
+ 621:     await signIn(page, TEST_EDITOR_EMAIL, TEST_EDITOR_PASSWORD);
+ 622:     await page.goto("/admin/pages/giai-phap");
+ 623:     await expect(page.getByRole("heading", { name: "Giải pháp" })).toBeVisible();
+ 624: 
+ 625:     await page.getByRole("button", { name: "Đăng xuất" }).click();
+ 626:     await signIn(page, TEST_SALES_EMAIL, TEST_SALES_PASSWORD);
+ 627:     await page.goto("/admin/pages");
+ 628:     await expect(page).toHaveURL(/\/admin\/no-permission/);
+ 629:     await expect(page.locator("[data-public-page-list]")).toHaveCount(0);
+ 630:     await expect(page.getByText("Draft page content")).toHaveCount(0);
+ 631:   });
+ 632: });

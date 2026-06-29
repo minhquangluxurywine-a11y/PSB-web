@@ -1,0 +1,42 @@
+---
+import type { DashboardOverview } from "@server/dashboard/dashboard.types";
+import DashboardMetricCard from "./DashboardMetricCard.astro";
+import DashboardQuickActions from "./DashboardQuickActions.astro";
+import RecentActivity from "./RecentActivity.astro";
+
+interface Props {
+  overview: DashboardOverview;
+}
+
+const { overview } = Astro.props;
+---
+
+<section
+  aria-labelledby="dashboard-title"
+  class="space-y-6"
+>
+  <div class="flex flex-col gap-2">
+    <p class="text-sm font-semibold text-skyline-700">Việc cần chú ý tiếp theo</p>
+    <h2 id="dashboard-title" class="text-xl font-semibold text-ink-900">
+      Dashboard vận hành
+    </h2>
+    <p class="max-w-3xl text-sm leading-6 text-ink-700">
+      Các chỉ số và thao tác bên dưới được lọc theo vai trò hiện tại để chỉ hiển thị
+      những bề mặt bạn có thể xử lý.
+    </p>
+  </div>
+
+  <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+    {overview.metrics.map((metric) => <DashboardMetricCard metric={metric} />)}
+  </div>
+
+  <DashboardQuickActions actions={overview.quickActions} />
+
+  {
+    overview.recentPanels.length > 0 && (
+      <div class="grid gap-4 xl:grid-cols-2">
+        {overview.recentPanels.map((panel) => <RecentActivity panel={panel} />)}
+      </div>
+    )
+  }
+</section>

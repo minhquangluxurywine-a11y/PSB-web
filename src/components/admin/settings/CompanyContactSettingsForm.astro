@@ -1,0 +1,271 @@
+---
+import { actions } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import type {
+  CompanyContactSettingsFieldErrors,
+  CompanyContactSettingsValues,
+} from "@server/settings/settings.types";
+
+type InputErrors = Partial<Record<keyof CompanyContactSettingsValues, string[]>>;
+type FieldType = "email" | "tel" | "text" | "textarea";
+
+interface FieldDefinition {
+  name: keyof CompanyContactSettingsValues;
+  label: string;
+  help: string;
+  type?: FieldType;
+}
+
+interface FieldSection {
+  title: string;
+  description: string;
+  fields: FieldDefinition[];
+}
+
+interface Props {
+  values: CompanyContactSettingsValues;
+  fieldErrors?: CompanyContactSettingsFieldErrors;
+  inputErrors?: InputErrors;
+  formError?: string;
+  successMessage?: string;
+}
+
+const {
+  values,
+  fieldErrors = {},
+  inputErrors = {},
+  formError,
+  successMessage,
+} = Astro.props as Props;
+
+function errorFor(field: keyof CompanyContactSettingsValues) {
+  return fieldErrors[field] ?? inputErrors[field]?.[0];
+}
+
+const sections: FieldSection[] = [
+  {
+    title: "Thông tin công ty",
+    description: "Những thông tin nhận diện dùng chung ở header, footer và các vùng giới thiệu.",
+    fields: [
+      {
+        name: "companyName",
+        label: "Tên công ty",
+        help: "Tên pháp lý hoặc tên hiển thị đầy đủ của PSB.",
+      },
+      {
+        name: "shortName",
+        label: "Tên ngắn",
+        help: "Tên ngắn dùng trong logo chữ hoặc vị trí có ít không gian.",
+      },
+      {
+        name: "slogan",
+        label: "Slogan",
+        help: "Câu mô tả ngắn xuất hiện cùng thương hiệu.",
+      },
+      {
+        name: "description",
+        label: "Mô tả công ty",
+        help: "Đoạn mô tả ngắn về PSB cho footer và metadata mặc định.",
+        type: "textarea",
+      },
+    ],
+  },
+  {
+    title: "Kênh liên hệ",
+    description: "Các thông tin khách hàng dùng để liên hệ nhanh với PSB.",
+    fields: [
+      {
+        name: "hotline",
+        label: "Hotline",
+        help: "Cho phép số, khoảng trắng và dấu phân tách như +, -, dấu chấm.",
+        type: "tel",
+      },
+      {
+        name: "email",
+        label: "Email",
+        help: "Email nhận liên hệ từ khách hàng.",
+        type: "email",
+      },
+      {
+        name: "address",
+        label: "Địa chỉ",
+        help: "Địa chỉ hiển thị ở footer và trang Liên hệ.",
+      },
+    ],
+  },
+  {
+    title: "Thời gian phục vụ",
+    description: "Các cam kết vận hành giúp khách biết khi nào PSB phản hồi.",
+    fields: [
+      {
+        name: "workingHours",
+        label: "Giờ làm việc",
+        help: "Ví dụ: Thứ 2 - Thứ 6, 08:00 - 17:30.",
+      },
+      {
+        name: "onlineSupportHours",
+        label: "Giờ hỗ trợ online",
+        help: "Khung giờ PSB có thể phản hồi online ngoài giờ hành chính.",
+      },
+      {
+        name: "responseCommitment",
+        label: "Cam kết phản hồi",
+        help: "Ví dụ: Trong vòng 24 giờ làm việc.",
+      },
+    ],
+  },
+];
+---
+
+<AdminPanel as="section" labelledBy="company-contact-settings-title" spacious>
+  <div class="mb-6 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+    <div>
+      <p class="text-sm font-semibold text-skyline-700">Chỉ dành cho Admin</p>
+      <h2 id="company-contact-settings-title" class="mt-1 text-lg font-semibold text-ink-900">
+        Thông tin công ty và liên hệ
+      </h2>
+      <p class="mt-2 max-w-3xl text-sm leading-6 text-ink-700">
+        Lưu bản nháp thông tin công ty và liên hệ. Website public chỉ đổi sau khi Admin publish ở panel phía trên.
+      </p>
+    </div>
+    <p
+      class="admin-status-badge admin-status-badge-warning self-start"
+      data-dirty-indicator
+      hidden
+    >
+      Có thay đổi chưa lưu.
+    </p>
+  </div>
+
+  {
+    successMessage && (
+      <AdminInlineMessage variant="success" class="mb-4">
+        {successMessage}
+      </AdminInlineMessage>
+    )
+  }
+
+  {
+    formError && (
+      <AdminInlineMessage variant="danger" class="mb-4">
+        {formError}
+      </AdminInlineMessage>
+    )
+  }
+
+  <form
+    method="POST"
+    action={actions.settings.updateCompanyContactSettings}
+    class="space-y-6"
+    data-settings-form
+    novalidate
+  >
+    {
+      sections.map((section) => (
+        <section class="border-t border-ink-900/10 pt-6 first:border-t-0 first:pt-0">
+          <div class="mb-4">
+            <h3 class="text-base font-semibold text-ink-900">{section.title}</h3>
+            <p class="mt-1 text-sm leading-6 text-ink-700">{section.description}</p>
+          </div>
+
+          <div class="grid gap-4 lg:grid-cols-2">
+            {
+              section.fields.map((field) => {
+                const error = errorFor(field.name);
+                const fieldId = `settings-${field.name}`;
+                const helpId = `${fieldId}-help`;
+                const errorId = `${fieldId}-error`;
+                const describedBy = error ? `${helpId} ${errorId}` : helpId;
+                const isLongField = field.type === "textarea" || field.name === "address";
+
+                return (
+                  <div class={isLongField ? "lg:col-span-2" : ""}>
+                    <label for={fieldId} class="mb-2 flex items-center gap-2 text-sm font-medium text-ink-900">
+                      <span>{field.label}</span>
+                      <span class="admin-status-badge admin-status-badge-info">Bắt buộc</span>
+                    </label>
+                    {
+                      field.type === "textarea" ? (
+                        <textarea
+                          id={fieldId}
+                          class="form-field min-h-32"
+                          name={field.name}
+                          required
+                          aria-invalid={Boolean(error) ? "true" : undefined}
+                          aria-describedby={describedBy}
+                        >{values[field.name]}</textarea>
+                      ) : (
+                        <input
+                          id={fieldId}
+                          class="form-field"
+                          type={field.type ?? "text"}
+                          name={field.name}
+                          value={values[field.name]}
+                          required
+                          aria-invalid={Boolean(error) ? "true" : undefined}
+                          aria-describedby={describedBy}
+                        />
+                      )
+                    }
+                    <p id={helpId} class="admin-field-help">
+                      {field.help}
+                    </p>
+                    {
+                      error && (
+                        <p id={errorId} class="admin-field-message admin-field-message-error">
+                          {error}
+                        </p>
+                      )
+                    }
+                  </div>
+                );
+              })
+            }
+          </div>
+        </section>
+      ))
+    }
+
+    <div class="flex flex-col gap-3 border-t border-ink-900/10 pt-6 sm:flex-row sm:items-center">
+      <button type="submit" class="focus-ring admin-button-primary">
+        Lưu nháp thông tin
+      </button>
+      <p class="text-sm leading-6 text-ink-700">
+        Lưu vào bản nháp để preview hoặc publish khi đã sẵn sàng.
+      </p>
+    </div>
+  </form>
+
+  <script is:inline>
+    const settingsForm = document.querySelector("[data-settings-form]");
+    const dirtyIndicator = document.querySelector("[data-dirty-indicator]");
+
+    if (settingsForm instanceof HTMLFormElement && dirtyIndicator instanceof HTMLElement) {
+      const getSnapshot = () => new URLSearchParams(new FormData(settingsForm)).toString();
+      const initialSnapshot = getSnapshot();
+      let isSubmitting = false;
+
+      const updateDirtyState = () => {
+        const isDirty = getSnapshot() !== initialSnapshot;
+        dirtyIndicator.hidden = !isDirty;
+        settingsForm.dataset.dirty = isDirty ? "true" : "false";
+      };
+
+      settingsForm.addEventListener("input", updateDirtyState);
+      settingsForm.addEventListener("change", updateDirtyState);
+      settingsForm.addEventListener("submit", () => {
+        isSubmitting = true;
+      });
+      window.addEventListener("beforeunload", (event) => {
+        if (isSubmitting || settingsForm.dataset.dirty !== "true") {
+          return;
+        }
+
+        event.preventDefault();
+      });
+      updateDirtyState();
+    }
+  </script>
+</AdminPanel>

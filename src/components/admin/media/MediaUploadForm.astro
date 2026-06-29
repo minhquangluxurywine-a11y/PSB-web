@@ -1,0 +1,132 @@
+---
+import { actions } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import type {
+  MediaUploadFieldErrors,
+  MediaUploadFormValues,
+} from "@server/media/media.types";
+
+type InputErrors = Partial<Record<keyof MediaUploadFormValues | "file", string[]>>;
+
+interface Props {
+  values: MediaUploadFormValues;
+  fieldErrors?: MediaUploadFieldErrors;
+  inputErrors?: InputErrors;
+  formError?: string;
+  successMessage?: string;
+}
+
+const {
+  values,
+  fieldErrors = {},
+  inputErrors = {},
+  formError,
+  successMessage,
+} = Astro.props as Props;
+
+function errorFor(field: keyof MediaUploadFormValues | "file") {
+  return fieldErrors[field] ?? inputErrors[field]?.[0];
+}
+
+const labelError = errorFor("label");
+const fileError = errorFor("file");
+const altTextError = errorFor("altText");
+---
+
+<AdminPanel as="section" labelledBy="media-upload-title" spacious>
+  <div class="mb-5">
+    <h2 id="media-upload-title" class="text-base font-semibold text-ink-900">
+      Tải media
+    </h2>
+    <p class="mt-1 text-sm leading-6 text-ink-700">
+      Hỗ trợ ảnh SVG, PNG, WEBP, JPG, JPEG, AVIF, ICO tối đa 5MB và PDF tối đa 20MB.
+    </p>
+  </div>
+
+  {
+    successMessage && (
+      <AdminInlineMessage variant="success" class="mb-4">
+        {successMessage}
+      </AdminInlineMessage>
+    )
+  }
+
+  {
+    formError && (
+      <AdminInlineMessage variant="danger" class="mb-4">
+        {formError}
+      </AdminInlineMessage>
+    )
+  }
+
+  <form
+    method="POST"
+    action={actions.media.uploadMediaAsset}
+    enctype="multipart/form-data"
+    class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"
+    data-media-upload-form
+    novalidate
+  >
+    <div>
+      <label for="media-upload-label" class="mb-2 block text-sm font-medium text-ink-900">
+        Tên media
+      </label>
+      <input
+        id="media-upload-label"
+        class="form-field"
+        type="text"
+        name="label"
+        value={values.label}
+        required
+        aria-invalid={Boolean(labelError) ? "true" : undefined}
+      />
+      {labelError && <p class="admin-field-message admin-field-message-error">{labelError}</p>}
+    </div>
+
+    <div>
+      <label for="media-upload-file" class="mb-2 block text-sm font-medium text-ink-900">
+        Tệp media
+      </label>
+      <input
+        id="media-upload-file"
+        class="form-field"
+        type="file"
+        name="file"
+        accept=".svg,.png,.webp,.jpg,.jpeg,.avif,.ico,.pdf,image/svg+xml,image/png,image/webp,image/jpeg,image/avif,image/x-icon,application/pdf"
+        required
+        aria-invalid={Boolean(fileError) ? "true" : undefined}
+      />
+      <p class="admin-field-help">
+        {values.fileName ? `Đã chọn: ${values.fileName}` : "Chọn một tệp từ máy."}
+      </p>
+      {fileError && <p class="admin-field-message admin-field-message-error">{fileError}</p>}
+    </div>
+
+    <div class="lg:col-span-2">
+      <label for="media-upload-alt" class="mb-2 block text-sm font-medium text-ink-900">
+        Alt text
+      </label>
+      <textarea
+        id="media-upload-alt"
+        class="form-field min-h-20"
+        name="altText"
+        aria-invalid={Boolean(altTextError) ? "true" : undefined}
+      >{values.altText}</textarea>
+      <p class="admin-field-help">
+        Bắt buộc về mặt nội dung khi ảnh truyền tải thông tin; PDF có thể để trống.
+      </p>
+      {altTextError && <p class="admin-field-message admin-field-message-error">{altTextError}</p>}
+    </div>
+
+    <div class="lg:col-span-2 flex flex-col gap-3 border-t border-ink-900/10 pt-4 sm:flex-row sm:items-center">
+      <button type="submit" class="focus-ring admin-button-primary">
+        Tải lên
+      </button>
+      <p class="text-sm leading-6 text-ink-700">
+        File được lưu qua storage adapter; metadata được ghi vào Media Library.
+      </p>
+    </div>
+  </form>
+</AdminPanel>

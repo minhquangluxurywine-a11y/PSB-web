@@ -1,0 +1,275 @@
+---
+import { actions } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import type {
+  ServicePackageDraftValues,
+  ServicePackageFieldErrors,
+} from "@server/pricing/pricing.types";
+
+type InputErrors = Partial<Record<keyof ServicePackageDraftValues, string[]>>;
+
+interface Props {
+  values: ServicePackageDraftValues;
+  title: string;
+  description?: string;
+  fieldErrors?: ServicePackageFieldErrors;
+  inputErrors?: InputErrors;
+  formError?: string;
+  successMessage?: string;
+}
+
+const {
+  values,
+  title,
+  description,
+  fieldErrors = {},
+  inputErrors = {},
+  formError,
+  successMessage,
+} = Astro.props as Props;
+
+function errorFor(field: keyof ServicePackageDraftValues) {
+  return fieldErrors[field as keyof ServicePackageFieldErrors] ?? inputErrors[field]?.[0];
+}
+
+const formId = values.id ? `service-package-${values.id}` : "service-package-new";
+const visibilityOptions = [
+  { value: "draft", label: "Draft" },
+  { value: "visible", label: "Visible" },
+  { value: "hidden", label: "Hidden" },
+  { value: "archived", label: "Archived" },
+];
+---
+
+<form
+  method="POST"
+  action={actions.pricing.saveServicePackageDraft}
+  class="space-y-5"
+  novalidate
+  data-service-package-draft-form
+  data-package-name={values.name || values.id || "this package"}
+  data-initial-visibility={values.visibility}
+>
+  <input type="hidden" name="_pricingAction" value="save-draft" />
+  {values.id && <input type="hidden" name="id" value={values.id} />}
+
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <div>
+      <h3 class="text-base font-semibold text-ink-900">{title}</h3>
+      {description && <p class="mt-1 text-sm leading-6 text-ink-700">{description}</p>}
+    </div>
+    <label class="flex items-center gap-2 text-sm font-medium text-ink-900">
+      <input
+        class="h-4 w-4 rounded border-ink-300"
+        type="checkbox"
+        name="isFeatured"
+        checked={values.isFeatured}
+      />
+      Featured
+    </label>
+  </div>
+
+  {
+    successMessage && (
+      <AdminInlineMessage variant="success">
+        {successMessage}
+      </AdminInlineMessage>
+    )
+  }
+
+  {
+    formError && (
+      <AdminInlineMessage variant="danger">
+        {formError}
+      </AdminInlineMessage>
+    )
+  }
+
+  <div class="grid gap-4 lg:grid-cols-2">
+    <div>
+      <label for={`${formId}-name`} class="mb-2 flex items-center gap-2 text-sm font-medium text-ink-900">
+        <span>Name</span>
+        <span class="admin-status-badge admin-status-badge-info">Required to publish</span>
+      </label>
+      <input
+        id={`${formId}-name`}
+        class="form-field"
+        type="text"
+        name="name"
+        value={values.name}
+        aria-invalid={Boolean(errorFor("name")) ? "true" : undefined}
+      />
+      {errorFor("name") && <p class="admin-field-message admin-field-message-error">{errorFor("name")}</p>}
+    </div>
+
+    <div>
+      <label for={`${formId}-price`} class="mb-2 flex items-center gap-2 text-sm font-medium text-ink-900">
+        <span>Price</span>
+        <span class="admin-status-badge admin-status-badge-info">Required to publish</span>
+      </label>
+      <input
+        id={`${formId}-price`}
+        class="form-field"
+        type="text"
+        name="price"
+        value={values.price}
+        aria-invalid={Boolean(errorFor("price")) ? "true" : undefined}
+      />
+      {errorFor("price") && <p class="admin-field-message admin-field-message-error">{errorFor("price")}</p>}
+    </div>
+
+    <div>
+      <label for={`${formId}-audience`} class="mb-2 block text-sm font-medium text-ink-900">
+        Audience
+      </label>
+      <input
+        id={`${formId}-audience`}
+        class="form-field"
+        type="text"
+        name="audience"
+        value={values.audience}
+        aria-invalid={Boolean(errorFor("audience")) ? "true" : undefined}
+      />
+      {errorFor("audience") && <p class="admin-field-message admin-field-message-error">{errorFor("audience")}</p>}
+    </div>
+
+    <div>
+      <label for={`${formId}-displayOrder`} class="mb-2 block text-sm font-medium text-ink-900">
+        Display order
+      </label>
+      <input
+        id={`${formId}-displayOrder`}
+        class="form-field"
+        type="number"
+        min="0"
+        step="1"
+        name="displayOrder"
+        value={values.displayOrder}
+        aria-invalid={Boolean(errorFor("displayOrder")) ? "true" : undefined}
+      />
+      {errorFor("displayOrder") && <p class="admin-field-message admin-field-message-error">{errorFor("displayOrder")}</p>}
+    </div>
+
+    <div class="lg:col-span-2">
+      <label for={`${formId}-description`} class="mb-2 block text-sm font-medium text-ink-900">
+        Description
+      </label>
+      <textarea
+        id={`${formId}-description`}
+        class="form-field min-h-24"
+        name="description"
+        aria-invalid={Boolean(errorFor("description")) ? "true" : undefined}
+      >{values.description}</textarea>
+      {errorFor("description") && <p class="admin-field-message admin-field-message-error">{errorFor("description")}</p>}
+    </div>
+
+    <div class="lg:col-span-2">
+      <label for={`${formId}-featuresText`} class="mb-2 block text-sm font-medium text-ink-900">
+        Features
+      </label>
+      <textarea
+        id={`${formId}-featuresText`}
+        class="form-field min-h-28"
+        name="featuresText"
+        aria-invalid={Boolean(errorFor("featuresText")) ? "true" : undefined}
+      >{values.featuresText}</textarea>
+      <p class="admin-field-help">One feature per line.</p>
+      {errorFor("featuresText") && <p class="admin-field-message admin-field-message-error">{errorFor("featuresText")}</p>}
+    </div>
+
+    <div>
+      <label for={`${formId}-ctaLabel`} class="mb-2 block text-sm font-medium text-ink-900">
+        CTA label
+      </label>
+      <input
+        id={`${formId}-ctaLabel`}
+        class="form-field"
+        type="text"
+        name="ctaLabel"
+        value={values.ctaLabel}
+        aria-invalid={Boolean(errorFor("ctaLabel")) ? "true" : undefined}
+      />
+      {errorFor("ctaLabel") && <p class="admin-field-message admin-field-message-error">{errorFor("ctaLabel")}</p>}
+    </div>
+
+    <div>
+      <label for={`${formId}-ctaHref`} class="mb-2 block text-sm font-medium text-ink-900">
+        CTA URL
+      </label>
+      <input
+        id={`${formId}-ctaHref`}
+        class="form-field"
+        type="text"
+        name="ctaHref"
+        value={values.ctaHref}
+        aria-invalid={Boolean(errorFor("ctaHref")) ? "true" : undefined}
+      />
+      {errorFor("ctaHref") && <p class="admin-field-message admin-field-message-error">{errorFor("ctaHref")}</p>}
+    </div>
+
+    <div>
+      <label for={`${formId}-visibility`} class="mb-2 block text-sm font-medium text-ink-900">
+        Visibility
+      </label>
+      <select
+        id={`${formId}-visibility`}
+        class="form-field"
+        name="visibility"
+        data-service-package-visibility
+        aria-invalid={Boolean(errorFor("visibility")) ? "true" : undefined}
+      >
+        {visibilityOptions.map((option) => (
+          <option value={option.value} selected={values.visibility === option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+      {errorFor("visibility") && <p class="admin-field-message admin-field-message-error">{errorFor("visibility")}</p>}
+    </div>
+  </div>
+
+  <div class="flex flex-col gap-3 border-t border-ink-900/10 pt-5 sm:flex-row sm:items-center">
+    <button type="submit" class="focus-ring admin-button-primary">
+      Save draft
+    </button>
+    <p class="text-sm leading-6 text-ink-700">
+      Draft save allows incomplete name or price; publish validation runs separately.
+    </p>
+  </div>
+</form>
+
+<script is:inline>
+  for (const form of document.querySelectorAll("[data-service-package-draft-form]")) {
+    if (!(form instanceof HTMLFormElement)) {
+      continue;
+    }
+
+    if (form.dataset.hideConfirmBound === "true") {
+      continue;
+    }
+
+    form.dataset.hideConfirmBound = "true";
+
+    form.addEventListener("submit", (event) => {
+      const visibility = form.querySelector("[data-service-package-visibility]");
+
+      if (!(visibility instanceof HTMLSelectElement)) {
+        return;
+      }
+
+      if (visibility.value !== "hidden" || form.dataset.initialVisibility === "hidden") {
+        return;
+      }
+
+      const packageName = form.dataset.packageName ?? "this package";
+      const confirmed = window.confirm(
+        `Hide ${packageName}? It will disappear from public package blocks after the hidden snapshot is published.`,
+      );
+
+      if (!confirmed) {
+        event.preventDefault();
+      }
+    });
+  }
+</script>

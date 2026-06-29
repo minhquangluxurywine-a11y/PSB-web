@@ -1,0 +1,52 @@
+---
+import ActionLink from "@components/ActionLink.astro";
+
+interface Row {
+  label: string;
+  values: string[];
+}
+
+interface Props {
+  headers: string[];
+  rows: Row[];
+  showCta?: boolean;
+}
+
+const { headers, rows, showCta = false } = Astro.props;
+---
+
+<div class="table-scroll max-w-full rounded-[8px] border border-ink-900/10 bg-white shadow-sm">
+  <table class="w-full min-w-[720px] border-collapse text-left text-sm">
+    <thead>
+      <tr class="bg-honey-50">
+        <th class="w-40 border-b border-ink-900/10 p-4 font-bold text-ink-700">Gói</th>
+        {headers.map((header) => <th class="border-b border-ink-900/10 p-4 text-base font-extrabold text-ink-900">{header}</th>)}
+      </tr>
+    </thead>
+    <tbody>
+      {
+        rows.map((row) => (
+          <tr>
+            <td class="border-b border-ink-900/10 p-4 font-semibold text-ink-700">{row.label}</td>
+            {row.values.map((value) => (
+              <td class="border-b border-ink-900/10 p-4 text-ink-700">{value}</td>
+            ))}
+          </tr>
+        ))
+      }
+      {
+        showCta && (
+          <tr>
+            <td class="p-4"></td>
+            {headers.map(() => (
+              <td class="p-4">
+                <ActionLink href="/lien-he" variant="outline" class="w-full">Xem chi tiết</ActionLink>
+              </td>
+            ))}
+          </tr>
+        )
+      }
+    </tbody>
+  </table>
+</div>
+

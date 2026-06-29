@@ -1,0 +1,161 @@
+---
+import { actions, isInputError } from "astro:actions";
+
+import AdminPageHeader from "@components/admin/common/AdminPageHeader.astro";
+import AdminShell from "@components/admin/layout/AdminShell.astro";
+import BrandSeoSettingsForm from "@components/admin/settings/BrandSeoSettingsForm.astro";
+import CompanyContactSettingsForm from "@components/admin/settings/CompanyContactSettingsForm.astro";
+import PublishSettingsPanel from "@components/admin/settings/PublishSettingsPanel.astro";
+import { requireRole } from "@server/auth/guards";
+import { ADMIN_ONLY_ROLES } from "@server/auth/permissions";
+import {
+  getDefaultBrandSeoSettingsValues,
+  getDefaultCompanyContactSettingsValues,
+  getGlobalSettingsPublishState,
+} from "@server/settings/queries";
+import type {
+  BrandSeoSettingsValues,
+  CompanyContactSettingsValues,
+} from "@server/settings/settings.types";
+
+export const prerender = false;
+
+function getSubmittedSettingsValues(formData: FormData): CompanyContactSettingsValues {
+  const getValue = (field: keyof CompanyContactSettingsValues) =>
+    formData.has(field) ? String(formData.get(field)) : "";
+
+  return {
+    companyName: getValue("companyName"),
+    shortName: getValue("shortName"),
+    slogan: getValue("slogan"),
+    description: getValue("description"),
+    hotline: getValue("hotline"),
+    email: getValue("email"),
+    address: getValue("address"),
+    workingHours: getValue("workingHours"),
+    onlineSupportHours: getValue("onlineSupportHours"),
+    responseCommitment: getValue("responseCommitment"),
+  };
+}
+
+function getSubmittedBrandSeoSettingsValues(
+  formData: FormData,
+): BrandSeoSettingsValues {
+  const getValue = (field: keyof BrandSeoSettingsValues) =>
+    formData.has(field) ? String(formData.get(field)) : "";
+
+  return {
+    zaloUrl: getValue("zaloUrl"),
+    facebookUrl: getValue("facebookUrl"),
+    logoRef: getValue("logoRef"),
+    faviconRef: getValue("faviconRef"),
+    defaultSeoTitle: getValue("defaultSeoTitle"),
+    defaultMetaDescription: getValue("defaultMetaDescription"),
+  };
+}
+
+const session = await requireRole(ADMIN_ONLY_ROLES, Astro.request.headers);
+const submittedFormData =
+  Astro.request.method === "POST" ? await Astro.request.clone().formData() : null;
+
+const submittedValues = submittedFormData
+  ? getSubmittedSettingsValues(submittedFormData)
+  : null;
+const updateResult = Astro.getActionResult(
+  actions.settings.updateCompanyContactSettings,
+);
+const updateData = updateResult?.data;
+const inputErrors = isInputError(updateResult?.error)
+  ? updateResult.error.fields
+  : {};
+const hasInputErrors = isInputError(updateResult?.error);
+
+const publishResult = Astro.getActionResult(actions.settings.publishGlobalSettings);
+const publishData = publishResult?.data;
+const publishFormError =
+  publishData && !publishData.success
+    ? publishData.formError
+    : publishResult?.error
+      ? "Không thể publish cài đặt website lúc này."
+      : undefined;
+const publishState = await getGlobalSettingsPublishState();
+
+const values = updateData
+  ? updateData.values
+  : submittedValues && hasInputErrors
+    ? submittedValues
+    : publishState.draft ?? getDefaultCompanyContactSettingsValues();
+const fieldErrors =
+  updateData && !updateData.success ? updateData.fieldErrors : {};
+const formError =
+  updateData && !updateData.success
+    ? updateData.formError
+    : updateResult?.error && !hasInputErrors
+      ? "Không thể cập nhật cài đặt website lúc này."
+      : undefined;
+const successMessage = updateData && updateData.success ? updateData.message : undefined;
+
+const submittedBrandSeoValues = submittedFormData
+  ? getSubmittedBrandSeoSettingsValues(submittedFormData)
+  : null;
+const brandSeoUpdateResult = Astro.getActionResult(
+  actions.settings.updateBrandSeoSettings,
+);
+const brandSeoUpdateData = brandSeoUpdateResult?.data;
+const brandSeoInputErrors = isInputError(brandSeoUpdateResult?.error)
+  ? brandSeoUpdateResult.error.fields
+  : {};
+const hasBrandSeoInputErrors = isInputError(brandSeoUpdateResult?.error);
+const brandSeoValues = brandSeoUpdateData
+  ? brandSeoUpdateData.values
+  : submittedBrandSeoValues && hasBrandSeoInputErrors
+    ? submittedBrandSeoValues
+    : publishState.draft ?? getDefaultBrandSeoSettingsValues();
+const brandSeoFieldErrors =
+  brandSeoUpdateData && !brandSeoUpdateData.success
+    ? brandSeoUpdateData.fieldErrors
+    : {};
+const brandSeoFormError =
+  brandSeoUpdateData && !brandSeoUpdateData.success
+    ? brandSeoUpdateData.formError
+    : brandSeoUpdateResult?.error && !hasBrandSeoInputErrors
+      ? "Không thể cập nhật nhận diện và SEO lúc này."
+      : undefined;
+const brandSeoSuccessMessage =
+  brandSeoUpdateData && brandSeoUpdateData.success
+    ? brandSeoUpdateData.message
+    : undefined;
+---
+
+<AdminShell session={session} title="Cài đặt website" currentPath={Astro.url.pathname}>
+  <div class="space-y-6">
+    <AdminPageHeader
+      eyebrow="Cài đặt website"
+      title="Cài đặt website"
+      description="Quản lý bản nháp thông tin công ty, liên hệ, nhận diện thương hiệu và SEO mặc định trước khi publish ra website public."
+      level="h1"
+    />
+
+    <PublishSettingsPanel
+      state={publishState}
+      result={publishData}
+      formError={publishFormError}
+    />
+
+    <CompanyContactSettingsForm
+      values={values}
+      fieldErrors={fieldErrors}
+      inputErrors={inputErrors}
+      formError={formError}
+      successMessage={successMessage}
+    />
+
+    <BrandSeoSettingsForm
+      values={brandSeoValues}
+      fieldErrors={brandSeoFieldErrors}
+      inputErrors={brandSeoInputErrors}
+      formError={brandSeoFormError}
+      successMessage={brandSeoSuccessMessage}
+    />
+  </div>
+</AdminShell>

@@ -1,0 +1,211 @@
+---
+import { actions } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import AdminStatusBadge from "@components/admin/common/AdminStatusBadge.astro";
+import type {
+  AdminPublicPageListItem,
+  PagePublishBlocker,
+  PageSectionsPublishValidationResult,
+  PublishFixedPageContentResult,
+} from "@server/content/content.types";
+
+interface Props {
+  page: AdminPublicPageListItem;
+  publishValidation: PageSectionsPublishValidationResult;
+  result?: PublishFixedPageContentResult;
+  formError?: string;
+}
+
+const {
+  page,
+  publishValidation,
+  result,
+  formError,
+} = Astro.props as Props;
+
+function targetForFieldPath(fieldPath?: string) {
+  if (!fieldPath) {
+    return "#page-sections-title";
+  }
+
+  if (fieldPath.startsWith("seoHero.")) {
+    return `#page-seo-hero-${fieldPath.slice("seoHero.".length)}`;
+  }
+
+  const sectionFieldMatch = fieldPath.match(
+    /^sections\.([^.]+)\.fields\.([^.]+)$/,
+  );
+  if (sectionFieldMatch) {
+    return `#section-${sectionFieldMatch[1]}-${sectionFieldMatch[2]}`;
+  }
+
+  const sectionItemFieldMatch = fieldPath.match(
+    /^sections\.([^.]+)\.items\.([^.]+)\.fields\.([^.]+)$/,
+  );
+  if (sectionItemFieldMatch) {
+    return `#section-${sectionItemFieldMatch[1]}-${sectionItemFieldMatch[2]}-${sectionItemFieldMatch[3]}`;
+  }
+
+  return "#page-sections-title";
+}
+
+function labelForFieldPath(fieldPath?: string) {
+  if (!fieldPath) {
+    return "Publish checklist";
+  }
+
+  const seoLabels: Record<string, string> = {
+    "seoHero.seoTitle": "Tiêu đề SEO",
+    "seoHero.metaDescription": "Mô tả meta",
+    "seoHero.heroTitle": "Tiêu đề hero",
+    "seoHero.heroDescription": "Mô tả hero",
+    "seoHero.primaryCtaLabel": "Nhãn CTA chính",
+    "seoHero.primaryCtaHref": "URL CTA chính",
+    "seoHero.secondaryCtaLabel": "Nhãn CTA phụ",
+    "seoHero.secondaryCtaHref": "URL CTA phụ",
+    "seoHero.heroMediaRef": "Hero media",
+  };
+
+  return seoLabels[fieldPath] ?? "Nội dung section";
+}
+
+const initialBlockers = publishValidation.checklist
+  .filter((item) => item.level === "blocker" || item.level === "warning")
+  .map((item): PagePublishBlocker => ({
+    id: item.id,
+    level: item.level === "warning" ? "warning" : "blocker",
+    message: item.message,
+    label: labelForFieldPath(item.fieldPath),
+    fieldPath: item.fieldPath,
+    sectionKey: item.sectionKey,
+    targetId: targetForFieldPath(item.fieldPath),
+    publicPath: page.publicPath,
+  }));
+const resultBlockers = result && !result.success ? result.blockers ?? [] : [];
+const blockers = resultBlockers.length > 0 ? resultBlockers : initialBlockers;
+const blockingCount = blockers.filter((blocker) => blocker.level === "blocker").length;
+const warnings = blockers.filter((blocker) => blocker.level === "warning");
+const successMessage = result && result.success ? result.message : undefined;
+const publisher =
+  page.publishedByName?.trim() ||
+  page.publishedByEmail?.trim() ||
+  page.publishedByUserId ||
+  "Chưa ghi nhận";
+---
+
+<AdminPanel as="section" labelledBy="page-publish-title" spacious>
+  <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+    <div>
+      <p class="text-sm font-semibold text-skyline-700">Publish</p>
+      <h2 id="page-publish-title" class="mt-1 text-lg font-semibold text-ink-900">
+        Xuất bản nội dung trang
+      </h2>
+      <p class="mt-2 max-w-3xl text-sm leading-6 text-ink-700">
+        Public page {page.publicPath} sẽ cập nhật sau khi publish thành công. Publish dùng bản nháp đã lưu gần nhất trên server.
+      </p>
+    </div>
+    <AdminStatusBadge variant={page.statusVariant}>
+      {page.statusLabel}
+    </AdminStatusBadge>
+  </div>
+
+  {
+    successMessage && (
+      <AdminInlineMessage variant="success" class="mt-5">
+        {successMessage}
+      </AdminInlineMessage>
+    )
+  }
+
+  {
+    formError && (
+      <AdminInlineMessage variant="danger" class="mt-5">
+        {formError}
+      </AdminInlineMessage>
+    )
+  }
+
+  {
+    blockingCount > 0 && (
+      <div class="mt-5 rounded-md border border-red-200 bg-red-50 p-4">
+        <p class="text-sm font-semibold text-red-900">
+          Chưa thể publish. Kiểm tra {blockingCount} blocker cho {page.publicPath}.
+        </p>
+        <ul class="mt-3 space-y-2 text-sm text-red-900">
+          {blockers
+            .filter((blocker) => blocker.level === "blocker")
+            .map((blocker) => (
+              <li class="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
+                <span>
+                  {blocker.label}: {blocker.message}
+                </span>
+                <a class="focus-ring font-semibold text-red-900 underline underline-offset-4" href={blocker.targetId}>
+                  Tới trường
+                </a>
+              </li>
+            ))}
+        </ul>
+      </div>
+    )
+  }
+
+  {
+    warnings.length > 0 && (
+      <div class="mt-5 rounded-md border border-warning-200 bg-warning-50 p-4">
+        <p class="text-sm font-semibold text-ink-900">
+          Lưu ý trước khi publish
+        </p>
+        <ul class="mt-3 space-y-2 text-sm text-ink-700">
+          {warnings.map((warning) => (
+            <li>
+              {warning.label}: {warning.message}
+            </li>
+          ))}
+        </ul>
+      </div>
+    )
+  }
+
+  <dl class="mt-6 grid gap-4 md:grid-cols-3">
+    <div class="rounded-md border border-ink-900/10 bg-white p-4">
+      <dt class="text-xs font-semibold uppercase tracking-wide text-ink-500">
+        Route public
+      </dt>
+      <dd class="mt-2 text-sm font-medium text-ink-900">{page.publicPath}</dd>
+    </div>
+    <div class="rounded-md border border-ink-900/10 bg-white p-4">
+      <dt class="text-xs font-semibold uppercase tracking-wide text-ink-500">
+        Publish gần nhất
+      </dt>
+      <dd class="mt-2 text-sm font-medium text-ink-900">{page.publishedAtLabel}</dd>
+    </div>
+    <div class="rounded-md border border-ink-900/10 bg-white p-4">
+      <dt class="text-xs font-semibold uppercase tracking-wide text-ink-500">
+        Người publish
+      </dt>
+      <dd class="mt-2 text-sm font-medium text-ink-900">{publisher}</dd>
+    </div>
+  </dl>
+
+  <div class="mt-6 flex flex-col gap-3 border-t border-ink-900/10 pt-6 sm:flex-row sm:items-center">
+    <a
+      class="focus-ring admin-button-secondary"
+      href={`/admin/preview/pages/${page.slug}`}
+      target="_blank"
+      rel="noreferrer"
+    >
+      Preview nháp
+    </a>
+    <form method="POST" action={actions.content.publishFixedPageContent} data-page-publish-form>
+      <input type="hidden" name="pageSlug" value={page.slug} />
+      <button type="submit" class="focus-ring admin-button-primary">
+        Publish trang này
+      </button>
+    </form>
+    <p class="text-sm leading-6 text-ink-700">
+      Lưu nháp trước khi publish nếu bạn vừa sửa nội dung ở form bên dưới.
+    </p>
+  </div>
+</AdminPanel>

@@ -1,0 +1,16 @@
+---
+import AdminStatusBadge from "@components/admin/common/AdminStatusBadge.astro";
+import type { UserAccountStatus } from "@server/users/users.types";
+
+interface Props {
+  status: UserAccountStatus;
+  label: string;
+}
+
+const { status, label } = Astro.props;
+const variant = status === "disabled" ? "danger" : "success";
+---
+
+<AdminStatusBadge variant={variant}>
+  {label}
+</AdminStatusBadge>

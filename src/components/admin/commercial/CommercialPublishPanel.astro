@@ -1,0 +1,415 @@
+---
+import { actions } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import AdminStatusBadge from "@components/admin/common/AdminStatusBadge.astro";
+import type {
+  CommercialPublishOverview,
+  CommercialPublishSelection,
+  CommercialPublishOverviewTarget,
+  CommercialPublishTargetResult,
+  PublishCommercialContentResult,
+} from "@server/commercial/commercial.types";
+
+interface Props {
+  overview: CommercialPublishOverview;
+  result?: PublishCommercialContentResult;
+  formError?: string;
+  submittedSelection?: CommercialPublishSelection;
+}
+
+const {
+  overview,
+  result,
+  formError,
+  submittedSelection,
+} = Astro.props as Props;
+
+const groups = [
+  {
+    title: "Goi dich vu",
+    description: "Anh huong den /, /giai-phap va /website-mau.",
+    empty: "Khong co goi dich vu can publish.",
+    fieldName: "packageIds",
+    targets: overview.groups.packages,
+  },
+  {
+    title: "Bang so sanh",
+    description: "Bang day du len /giai-phap, bang nhanh len /website-mau.",
+    empty: "Khong co bang so sanh can publish.",
+    fieldName: "comparisonTableKeys",
+    targets: overview.groups.comparisonTables,
+  },
+  {
+    title: "Website mau",
+    description: "Anh huong den sample noi bat, giai phap va thu vien website mau.",
+    empty: "Khong co website mau can publish.",
+    fieldName: "sampleIds",
+    targets: overview.groups.samples,
+  },
+] as const;
+
+const resultTargets = result?.targets ?? [];
+const resultByKey = new Map(
+  resultTargets.map((target) => [
+    `${target.targetType}:${target.id}`,
+    target,
+  ]),
+);
+const targetByKey = new Map(
+  overview.targets.map((target) => [
+    `${target.targetType}:${target.id}`,
+    target,
+  ]),
+);
+const issueTargets = resultTargets.filter((target) => !target.success);
+const resultVariant = result?.success
+  ? "success"
+  : result?.partial
+    ? "warning"
+    : "danger";
+const selectedByField: Record<keyof CommercialPublishSelection, Set<string>> | null = submittedSelection
+  ? {
+      packageIds: new Set(submittedSelection.packageIds),
+      comparisonTableKeys: new Set(submittedSelection.comparisonTableKeys),
+      sampleIds: new Set(submittedSelection.sampleIds),
+    }
+  : null;
+
+function resultFor(target: CommercialPublishOverviewTarget) {
+  return resultByKey.get(`${target.targetType}:${target.id}`);
+}
+
+function resultBadge(resultTarget: CommercialPublishTargetResult) {
+  if (resultTarget.success) {
+    return { label: "Da publish", variant: "success" as const };
+  }
+
+  if (resultTarget.skipped) {
+    return { label: "Bo qua", variant: "warning" as const };
+  }
+
+  if (resultTarget.blockers?.length) {
+    return { label: "Bi chan", variant: "danger" as const };
+  }
+
+  return {
+    label: resultTarget.retryable ? "Thu lai duoc" : "Loi",
+    variant: resultTarget.retryable ? "warning" as const : "danger" as const,
+  };
+}
+
+function adminBaseHref(targetType: CommercialPublishTargetResult["targetType"]) {
+  return targetType === "sample_website" ? "/admin/samples" : "/admin/pricing";
+}
+
+function fallbackAdminHref(target: CommercialPublishTargetResult) {
+  if (target.targetType === "sample_website") {
+    return `/admin/samples#sample-${target.id}-publish-title`;
+  }
+
+  if (target.targetType === "comparison_table") {
+    return `/admin/pricing#comparison-${target.id}-packages`;
+  }
+
+  return `/admin/pricing#service-package-${target.id}-name`;
+}
+
+function resolveTargetHref(
+  target: CommercialPublishTargetResult,
+  targetId: string | undefined,
+  fallbackHref: string,
+) {
+  if (!targetId) {
+    return fallbackHref;
+  }
+
+  if (targetId.startsWith("#")) {
+    return `${adminBaseHref(target.targetType)}${targetId}`;
+  }
+
+  return targetId;
+}
+
+function isTargetChecked(
+  fieldName: keyof CommercialPublishSelection,
+  id: string,
+) {
+  return selectedByField ? selectedByField[fieldName].has(id) : true;
+}
+---
+
+<AdminPanel as="section" labelledBy="commercial-publish-title" spacious>
+  <div
+    class="space-y-5"
+    data-commercial-publish-panel
+  >
+    <div class="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+      <div>
+        <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">
+          Commercial publish
+        </p>
+        <h2 id="commercial-publish-title" class="mt-1 text-base font-semibold text-ink-900">
+          Publish noi dung thuong mai
+        </h2>
+        <p class="mt-1 text-sm leading-6 text-ink-700">
+          Chon cac thay doi da san sang de cap nhat public snapshot mot cach ro rang.
+        </p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <AdminStatusBadge variant={overview.counts.total > 0 ? "warning" : "success"}>
+          {overview.counts.total} can publish
+        </AdminStatusBadge>
+        <AdminStatusBadge variant="neutral">
+          {overview.counts.packages} packages
+        </AdminStatusBadge>
+        <AdminStatusBadge variant="neutral">
+          {overview.counts.comparisonTables} tables
+        </AdminStatusBadge>
+        <AdminStatusBadge variant="neutral">
+          {overview.counts.samples} samples
+        </AdminStatusBadge>
+      </div>
+    </div>
+
+    {
+      result && (
+        <AdminInlineMessage variant={resultVariant}>
+          {result.message}
+        </AdminInlineMessage>
+      )
+    }
+
+    {
+      formError && (
+        <AdminInlineMessage variant="danger">
+          {formError}
+        </AdminInlineMessage>
+      )
+    }
+
+    {
+      issueTargets.length > 0 && (
+        <div class="rounded-[8px] border border-amber-200 bg-amber-50 p-4">
+          <p class="text-sm font-semibold text-amber-950">
+            Checklist can xu ly truoc khi publish lai
+          </p>
+          <ul class="mt-3 grid gap-2 text-sm text-amber-950">
+            {issueTargets.map((target) => {
+              const overviewTarget = targetByKey.get(`${target.targetType}:${target.id}`);
+              const href = overviewTarget?.adminHref ?? fallbackAdminHref(target);
+
+              return (
+                <li class="rounded-[8px] border border-amber-200 bg-white/70 p-3">
+                  <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                    <div>
+                      <p class="font-semibold">{target.label}</p>
+                      <p class="mt-1">
+                        {target.formError ?? target.message ?? "Kiem tra noi dung va thu lai."}
+                      </p>
+                      <p class="mt-1 text-xs font-semibold uppercase tracking-wide text-amber-900">
+                        Surface: {target.publicSurfaces.join(", ")}
+                      </p>
+                    </div>
+                    <a
+                      class="focus-ring shrink-0 font-semibold text-amber-950 underline underline-offset-4"
+                      href={href}
+                    >
+                      Mo editor
+                    </a>
+                  </div>
+                  {target.blockers && target.blockers.length > 0 && (
+                    <ul class="mt-3 grid gap-2 border-t border-amber-200 pt-3">
+                      {target.blockers.map((blocker) => (
+                        <li class="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
+                          <span>
+                            {blocker.label}: {blocker.message}
+                          </span>
+                          <a
+                            class="focus-ring font-semibold text-amber-950 underline underline-offset-4"
+                            href={resolveTargetHref(target, blocker.targetId, href)}
+                          >
+                            Den truong
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )
+    }
+
+    {
+      resultTargets.length > 0 && (
+        <div class="rounded-[8px] border border-ink-900/10 bg-ink-50 p-4">
+          <p class="text-sm font-semibold text-ink-900">Ket qua lan submit gan nhat</p>
+          <div class="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+            {resultTargets.map((target) => {
+              const badge = resultBadge(target);
+
+              return (
+                <div class="rounded-[8px] border border-ink-900/10 bg-white p-3">
+                  <div class="flex items-start justify-between gap-3">
+                    <div>
+                      <p class="text-sm font-semibold text-ink-900">{target.label}</p>
+                      <p class="mt-1 text-xs font-semibold uppercase tracking-wide text-ink-500">
+                        {target.publicSurfaces.join(", ")}
+                      </p>
+                    </div>
+                    <AdminStatusBadge variant={badge.variant}>
+                      {badge.label}
+                    </AdminStatusBadge>
+                  </div>
+                  {(target.message || target.formError) && (
+                    <p class="mt-2 text-sm leading-6 text-ink-700">
+                      {target.message ?? target.formError}
+                    </p>
+                  )}
+                  {target.success && (target.publishedAtLabel || target.publishedByLabel) && (
+                    <dl class="mt-2 grid gap-1 text-xs text-ink-600">
+                      {target.publishedAtLabel && (
+                        <div>
+                          <dt class="inline font-semibold">Published:</dt>{" "}
+                          <dd class="inline">{target.publishedAtLabel}</dd>
+                        </div>
+                      )}
+                      {target.publishedByLabel && (
+                        <div>
+                          <dt class="inline font-semibold">Publisher:</dt>{" "}
+                          <dd class="inline">{target.publishedByLabel}</dd>
+                        </div>
+                      )}
+                    </dl>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )
+    }
+
+    {
+      overview.counts.total === 0 ? (
+        <AdminInlineMessage variant="success">
+          Khong co thay doi thuong mai nao dang cho publish.
+        </AdminInlineMessage>
+      ) : (
+        <form
+          method="POST"
+          action={actions.commercial.publishCommercialContent}
+          class="space-y-5"
+          data-commercial-publish-form
+        >
+          <div class="grid gap-4 xl:grid-cols-3">
+            {groups.map((group) => (
+              <section
+                class="rounded-[8px] border border-ink-900/10 bg-ink-50 p-4"
+                aria-labelledby={`commercial-group-${group.fieldName}`}
+              >
+                <div>
+                  <h3
+                    id={`commercial-group-${group.fieldName}`}
+                    class="text-sm font-semibold text-ink-900"
+                  >
+                    {group.title}
+                  </h3>
+                  <p class="mt-1 text-sm leading-6 text-ink-700">{group.description}</p>
+                </div>
+
+                {group.targets.length === 0 ? (
+                  <p class="mt-4 text-sm text-ink-600">{group.empty}</p>
+                ) : (
+                  <div class="mt-4 grid gap-3">
+                    {group.targets.map((target) => {
+                      const targetResult = resultFor(target);
+                      const badge = targetResult ? resultBadge(targetResult) : null;
+                      const inputId = `commercial-${group.fieldName}-${target.id}`;
+
+                      return (
+                        <div class="block rounded-[8px] border border-ink-900/10 bg-white p-3 text-sm text-ink-800">
+                          <div class="flex items-start gap-3">
+                            <input
+                              id={inputId}
+                              class="mt-1 h-4 w-4 rounded border-ink-300"
+                              type="checkbox"
+                              name={group.fieldName}
+                              value={target.id}
+                              checked={isTargetChecked(group.fieldName, target.id)}
+                            />
+                            <span class="min-w-0 flex-1">
+                              <label
+                                for={inputId}
+                                class="flex cursor-pointer flex-col gap-2 sm:flex-row sm:items-start sm:justify-between"
+                              >
+                                <span class="font-semibold text-ink-900">
+                                  {target.label}
+                                </span>
+                                <span class="flex flex-wrap gap-2">
+                                  <AdminStatusBadge variant={target.lifecycleVariant}>
+                                    {target.lifecycleLabel}
+                                  </AdminStatusBadge>
+                                  {target.statusLabel && target.statusVariant && (
+                                    <AdminStatusBadge variant={target.statusVariant}>
+                                      {target.statusLabel}
+                                    </AdminStatusBadge>
+                                  )}
+                                  {badge && (
+                                    <AdminStatusBadge variant={badge.variant}>
+                                      {badge.label}
+                                    </AdminStatusBadge>
+                                  )}
+                                </span>
+                              </label>
+                              <span class="mt-2 block text-xs font-semibold uppercase tracking-wide text-ink-500">
+                                {target.publicSurfaces.join(", ")}
+                              </span>
+                              <span class="mt-2 grid gap-1 text-xs text-ink-600">
+                                <span>Updated: {target.updatedAtLabel}</span>
+                                <span>Published: {target.publishedAtLabel}</span>
+                                <span>
+                                  Editor: {target.updatedByLabel ?? "Chua co"}
+                                </span>
+                                <span>
+                                  Publisher: {target.publishedByLabel ?? "Chua co"}
+                                </span>
+                              </span>
+                              <a
+                                class="focus-ring mt-3 inline-block font-semibold text-skyline-700 underline underline-offset-4"
+                                href={target.adminHref}
+                              >
+                                Mo editor
+                              </a>
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            ))}
+          </div>
+
+          <div class="flex flex-col gap-3 border-t border-ink-900/10 pt-5 sm:flex-row sm:items-center">
+            <button
+              type="submit"
+              class="focus-ring admin-button-primary"
+              aria-label="Publish selected commercial content"
+            >
+              Publish noi dung da chon
+            </button>
+            <p class="text-sm leading-6 text-ink-700">
+              Package se publish truoc bang so sanh; ket qua partial se hien tung muc.
+            </p>
+          </div>
+        </form>
+      )
+    }
+  </div>
+</AdminPanel>

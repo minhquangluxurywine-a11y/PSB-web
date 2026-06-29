@@ -1,0 +1,12 @@
+---
+interface Props {
+  class?: string;
+}
+
+const { class: className = "" } = Astro.props as Props;
+const emptyClass = ["admin-empty-state", className].filter(Boolean).join(" ");
+---
+
+<p class={emptyClass}>
+  <slot />
+</p>

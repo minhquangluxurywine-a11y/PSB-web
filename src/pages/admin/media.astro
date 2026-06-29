@@ -1,0 +1,211 @@
+---
+import { actions, isInputError } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPageHeader from "@components/admin/common/AdminPageHeader.astro";
+import AdminShell from "@components/admin/layout/AdminShell.astro";
+import MediaAssetTable from "@components/admin/media/MediaAssetTable.astro";
+import MediaLibraryFilters from "@components/admin/media/MediaLibraryFilters.astro";
+import MediaReferenceForm from "@components/admin/media/MediaReferenceForm.astro";
+import MediaUploadForm from "@components/admin/media/MediaUploadForm.astro";
+import { requireRole } from "@server/auth/guards";
+import { CONTENT_ADMIN_ROLES } from "@server/auth/permissions";
+import {
+  getMediaPageHref,
+  listMediaAssets,
+} from "@server/media/queries";
+import { mediaLibraryFilterSchema } from "@server/media/schemas";
+import type {
+  MediaReferenceFormValues,
+  MediaUploadFormValues,
+} from "@server/media/media.types";
+
+export const prerender = false;
+
+function getDefaultMediaReferenceValues(): MediaReferenceFormValues {
+  return {
+    label: "",
+    reference: "",
+    altText: "",
+  };
+}
+
+function getDefaultUploadValues(): MediaUploadFormValues {
+  return {
+    label: "",
+    altText: "",
+    fileName: "",
+  };
+}
+
+function formString(formData: FormData, field: string) {
+  return formData.has(field) ? String(formData.get(field)) : "";
+}
+
+function getSubmittedMediaReferenceValues(
+  formData: FormData,
+): MediaReferenceFormValues {
+  return {
+    label: formString(formData, "label"),
+    reference: formString(formData, "reference"),
+    altText: formString(formData, "altText"),
+  };
+}
+
+function getSubmittedUploadValues(formData: FormData): MediaUploadFormValues {
+  const file = formData.get("file");
+
+  return {
+    label: formString(formData, "label"),
+    altText: formString(formData, "altText"),
+    fileName:
+      typeof File !== "undefined" && file instanceof File ? file.name : "",
+  };
+}
+
+const session = await requireRole(CONTENT_ADMIN_ROLES, Astro.request.headers);
+const createReferenceAction = actions.media.createMediaReference;
+const submittedFormData =
+  Astro.request.method === "POST" ? await Astro.request.clone().formData() : null;
+const submittedReferenceValues =
+  submittedFormData && submittedFormData.has("reference")
+    ? getSubmittedMediaReferenceValues(submittedFormData)
+    : null;
+const submittedUploadValues =
+  submittedFormData && submittedFormData.has("file")
+    ? getSubmittedUploadValues(submittedFormData)
+    : null;
+
+const uploadResult = Astro.getActionResult(actions.media.uploadMediaAsset);
+const updateResult = Astro.getActionResult(actions.media.updateMediaAssetMetadata);
+const deleteResult = Astro.getActionResult(actions.media.deleteMediaAsset);
+const createResult = Astro.getActionResult(createReferenceAction);
+
+const uploadData = uploadResult?.data;
+const updateData = updateResult?.data;
+const deleteData = deleteResult?.data;
+const createData = createResult?.data;
+
+const uploadInputErrors = isInputError(uploadResult?.error)
+  ? uploadResult.error.fields
+  : {};
+const createInputErrors = isInputError(createResult?.error)
+  ? createResult.error.fields
+  : {};
+const hasCreateInputErrors = isInputError(createResult?.error);
+const uploadValues =
+  uploadData
+    ? uploadData.values
+    : submittedUploadValues && isInputError(uploadResult?.error)
+      ? submittedUploadValues
+      : getDefaultUploadValues();
+const referenceValues =
+  createData
+    ? createData.values
+    : submittedReferenceValues && hasCreateInputErrors
+      ? submittedReferenceValues
+      : getDefaultMediaReferenceValues();
+const uploadFieldErrors =
+  uploadData && !uploadData.success ? uploadData.fieldErrors : {};
+const uploadFormError =
+  uploadData && !uploadData.success
+    ? uploadData.formError
+    : uploadResult?.error && !isInputError(uploadResult.error)
+      ? "Không thể tải media lúc này."
+      : undefined;
+const uploadSuccessMessage =
+  uploadData && uploadData.success ? uploadData.message : undefined;
+const referenceFieldErrors =
+  createData && !createData.success ? createData.fieldErrors : {};
+const referenceFormError =
+  createData && !createData.success
+    ? createData.formError
+    : createResult?.error && !hasCreateInputErrors
+      ? "Không thể lưu media reference lúc này."
+      : undefined;
+const referenceSuccessMessage =
+  createData && createData.success ? createData.message : undefined;
+
+const rawFilters = {
+  search: Astro.url.searchParams.get("search") ?? "",
+  mediaKind: Astro.url.searchParams.get("mediaKind") ?? "all",
+  extension: Astro.url.searchParams.get("extension") ?? "all",
+  page: Astro.url.searchParams.get("page") ?? "1",
+};
+const parsedFilters = mediaLibraryFilterSchema.safeParse(rawFilters);
+const filters = parsedFilters.success
+  ? parsedFilters.data
+  : mediaLibraryFilterSchema.parse({});
+const filterFormError = parsedFilters.success
+  ? undefined
+  : "Bo loc media khong hop le da duoc reset.";
+const mediaPage = await listMediaAssets(filters);
+const isFiltered =
+  mediaPage.filters.search ||
+  mediaPage.filters.mediaKind !== "all" ||
+  mediaPage.filters.extension !== "all";
+---
+
+<AdminShell session={session} title="Media" currentPath={Astro.url.pathname}>
+  <div class="space-y-6">
+    <AdminPageHeader
+      eyebrow="Media"
+      title="Media"
+      description="Tải, tìm kiếm, chỉnh metadata, chọn lại và xóa an toàn media cho nội dung PSB."
+      level="h1"
+    />
+
+    <MediaUploadForm
+      values={uploadValues}
+      fieldErrors={uploadFieldErrors}
+      inputErrors={uploadInputErrors}
+      formError={uploadFormError}
+      successMessage={uploadSuccessMessage}
+    />
+
+    <MediaLibraryFilters
+      filters={mediaPage.filters}
+      resultCount={mediaPage.items.length}
+      totalCount={mediaPage.totalCount}
+      resetHref="/admin/media"
+    />
+
+    {
+      filterFormError && (
+        <AdminInlineMessage variant="warning" class="mb-4">
+          {filterFormError}
+        </AdminInlineMessage>
+      )
+    }
+
+    <MediaAssetTable
+      items={mediaPage.items}
+      page={mediaPage.page}
+      totalPages={mediaPage.totalPages}
+      totalCount={mediaPage.totalCount}
+      previousPageHref={getMediaPageHref(mediaPage.filters, mediaPage.page - 1)}
+      nextPageHref={getMediaPageHref(mediaPage.filters, mediaPage.page + 1)}
+      hasPreviousPage={mediaPage.hasPreviousPage}
+      hasNextPage={mediaPage.hasNextPage}
+      isFiltered={Boolean(isFiltered)}
+      resetHref="/admin/media"
+      updateResult={updateData}
+      deleteResult={deleteData}
+    />
+
+    <details class="rounded-[8px] border border-ink-900/10 bg-white p-4">
+      <summary class="cursor-pointer text-sm font-semibold text-ink-900">
+        Thêm reference thủ công
+      </summary>
+      <div class="mt-4">
+        <MediaReferenceForm
+          values={referenceValues}
+          fieldErrors={referenceFieldErrors}
+          inputErrors={createInputErrors}
+          formError={referenceFormError}
+          successMessage={referenceSuccessMessage}
+        />
+      </div>
+    </details>
+  </div>
+</AdminShell>

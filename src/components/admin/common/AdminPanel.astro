@@ -1,0 +1,29 @@
+---
+type PanelElement = "article" | "div" | "section";
+
+interface Props {
+  as?: PanelElement;
+  labelledBy?: string;
+  spacious?: boolean;
+  class?: string;
+}
+
+const {
+  as = "section",
+  labelledBy,
+  spacious = false,
+  class: className = "",
+} = Astro.props as Props;
+const Element = as;
+const panelClass = [
+  "admin-panel",
+  spacious ? "admin-panel-spacious" : "",
+  className,
+]
+  .filter(Boolean)
+  .join(" ");
+---
+
+<Element class={panelClass} aria-labelledby={labelledBy}>
+  <slot />
+</Element>

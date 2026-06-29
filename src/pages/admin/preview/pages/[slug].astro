@@ -1,0 +1,46 @@
+---
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPageHeader from "@components/admin/common/AdminPageHeader.astro";
+import AdminShell from "@components/admin/layout/AdminShell.astro";
+import PageDraftPreview from "@components/admin/pages/PageDraftPreview.astro";
+import { requireRole } from "@server/auth/guards";
+import { CONTENT_ADMIN_ROLES } from "@server/auth/permissions";
+import { getPageDraftPreviewBySlug } from "@server/content/queries";
+
+export const prerender = false;
+
+const session = await requireRole(CONTENT_ADMIN_ROLES, Astro.request.headers);
+const slug = Astro.params.slug ?? "";
+const preview = await getPageDraftPreviewBySlug(slug);
+
+if (!preview) {
+  Astro.response.status = 404;
+}
+---
+
+<AdminShell
+  session={session}
+  title={preview ? `Preview nháp ${preview.page.label}` : "Không tìm thấy preview"}
+  currentPath="/admin/pages"
+>
+  <div class="space-y-6">
+    <AdminPageHeader
+      eyebrow="Page Content"
+      title={preview ? "Preview nháp trang" : "Không tìm thấy preview"}
+      description={preview
+        ? "Xem bản nháp Page Content trong ngữ cảnh Admin. Preview này không phải public URL và không publish dữ liệu."
+        : "Slug này không thuộc 6 trang công khai cố định của PSB."}
+      level="h1"
+    />
+
+    {
+      preview ? (
+        <PageDraftPreview preview={preview} />
+      ) : (
+        <AdminInlineMessage variant="warning">
+          Không có trang công khai cố định nào dùng slug "{slug}". Quay lại danh sách Quản lý trang để chọn một trang được hỗ trợ.
+        </AdminInlineMessage>
+      )
+    }
+  </div>
+</AdminShell>

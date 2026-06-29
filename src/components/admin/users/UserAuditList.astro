@@ -1,0 +1,118 @@
+---
+import AdminEmptyState from "@components/admin/common/AdminEmptyState.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import {
+  USER_AUDIT_CHANGE_TYPE_LABELS,
+  USER_AUDIT_CHANGE_TYPES,
+  sanitizeUserAuditSnapshot,
+  type UserAuditChangeType,
+} from "@server/users/audit";
+import type { UserAccountDetail, UserAuditListResult } from "@server/users/users.types";
+
+interface Props {
+  account: UserAccountDetail;
+  audit: UserAuditListResult;
+  selectedChangeType?: UserAuditChangeType | null;
+}
+
+const { account, audit, selectedChangeType = null } = Astro.props;
+const buildAuditPageHref = (page: number) => {
+  const params = new URLSearchParams();
+  if (selectedChangeType) {
+    params.set("changeType", selectedChangeType);
+  }
+  if (page > 1) {
+    params.set("page", String(page));
+  }
+
+  const query = params.toString();
+  return query ? `/admin/users/${account.id}?${query}` : `/admin/users/${account.id}`;
+};
+const buildSafeSnapshot = (event: UserAuditListResult["events"][number]) =>
+  sanitizeUserAuditSnapshot({
+    before: event.previousSnapshot,
+    after: event.newSnapshot,
+    metadata: event.metadata,
+  });
+---
+
+<AdminPanel as="section" labelledBy="user-audit-title">
+  <div class="mb-4 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+    <div>
+      <p class="text-sm font-semibold text-skyline-700">Audit</p>
+      <h2 id="user-audit-title" class="mt-1 text-lg font-semibold text-ink-900">
+        Lich su thay doi nguoi dung
+      </h2>
+    </div>
+    <form method="GET" action={`/admin/users/${account.id}`} class="flex flex-wrap items-end gap-2">
+      <label class="text-sm font-medium text-ink-900" for="audit-change-type">
+        Loai thay doi
+      </label>
+      <select id="audit-change-type" class="form-field min-h-10 py-2 text-sm" name="changeType">
+        <option value="" selected={!selectedChangeType}>Tat ca</option>
+        {
+          USER_AUDIT_CHANGE_TYPES.map((type) => (
+            <option value={type} selected={selectedChangeType === type}>
+              {USER_AUDIT_CHANGE_TYPE_LABELS[type]}
+            </option>
+          ))
+        }
+      </select>
+      <button type="submit" class="focus-ring admin-button-secondary">Loc</button>
+    </form>
+  </div>
+
+  {
+    audit.events.length === 0 ? (
+      <AdminEmptyState>Chua co audit event nao cho tai khoan nay.</AdminEmptyState>
+    ) : (
+      <div class="table-scroll">
+        <table class="min-w-full border-separate border-spacing-0 text-left text-sm">
+          <thead>
+            <tr class="bg-honey-50 text-xs uppercase tracking-[0.06em] text-ink-700">
+              <th class="rounded-l-md border-y border-l border-[#e5dac3] px-3 py-3 font-semibold">Thoi diem</th>
+              <th class="border-y border-[#e5dac3] px-3 py-3 font-semibold">Loai</th>
+              <th class="border-y border-[#e5dac3] px-3 py-3 font-semibold">Actor</th>
+              <th class="border-y border-[#e5dac3] px-3 py-3 font-semibold">Muc tieu</th>
+              <th class="rounded-r-md border-y border-r border-[#e5dac3] px-3 py-3 font-semibold">Tom tat</th>
+            </tr>
+          </thead>
+          <tbody>
+            {audit.events.map((event) => (
+              <tr class="align-top">
+                <td class="border-b border-[#f0e6d2] px-3 py-4 text-ink-700">{event.createdAtLabel}</td>
+                <td class="border-b border-[#f0e6d2] px-3 py-4 font-semibold text-ink-900">{event.changeTypeLabel}</td>
+                <td class="border-b border-[#f0e6d2] px-3 py-4 text-ink-700">{event.actorLabel}</td>
+                <td class="border-b border-[#f0e6d2] px-3 py-4 text-ink-700">{event.targetLabel}</td>
+                <td class="border-b border-[#f0e6d2] px-3 py-4 text-ink-700">
+                  <p>{event.summary}</p>
+                  <details class="mt-2">
+                    <summary class="cursor-pointer text-xs font-semibold text-skyline-700">Snapshot da sanitize</summary>
+                    <pre class="mt-2 max-h-48 overflow-auto rounded-md bg-[#f8f4ea] p-3 text-xs">{JSON.stringify(buildSafeSnapshot(event), null, 2)}</pre>
+                  </details>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {
+          (audit.page > 1 || audit.hasNextPage) && (
+            <nav class="mt-4 flex flex-wrap items-center gap-3 text-sm" aria-label="Phan trang audit">
+              <span class="font-medium text-ink-700">Trang {audit.page}</span>
+              {audit.page > 1 && (
+                <a class="focus-ring admin-button-secondary inline-flex" href={buildAuditPageHref(audit.page - 1)}>
+                  Trang truoc
+                </a>
+              )}
+              {audit.hasNextPage && (
+                <a class="focus-ring admin-button-secondary inline-flex" href={buildAuditPageHref(audit.page + 1)}>
+                  Trang sau
+                </a>
+              )}
+            </nav>
+          )
+        }
+      </div>
+    )
+  }
+</AdminPanel>

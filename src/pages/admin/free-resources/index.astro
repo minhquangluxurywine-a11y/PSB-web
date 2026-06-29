@@ -1,0 +1,169 @@
+---
+import { actions, isInputError } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPageHeader from "@components/admin/common/AdminPageHeader.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import AdminStatusBadge from "@components/admin/common/AdminStatusBadge.astro";
+import AdminShell from "@components/admin/layout/AdminShell.astro";
+import FreeResourceForm from "@components/admin/free-resources/FreeResourceForm.astro";
+import FreeResourceList from "@components/admin/free-resources/FreeResourceList.astro";
+import { requireRole } from "@server/auth/guards";
+import { CONTENT_ADMIN_ROLES } from "@server/auth/permissions";
+import {
+  getDefaultFreeResourceValues,
+  getFreeResourceAdminList,
+} from "@server/free-resources/queries";
+import { isFreeResourceVisibility } from "@server/free-resources/schemas";
+import type {
+  FreeResourceDraftValues,
+  SaveFreeResourceDraftResult,
+} from "@server/free-resources/free-resources.types";
+
+export const prerender = false;
+
+function formString(formData: FormData, field: string) {
+  return formData.has(field) ? String(formData.get(field)) : "";
+}
+
+function getSubmittedFreeResourceValues(
+  formData: FormData,
+): FreeResourceDraftValues | null {
+  if (formString(formData, "_freeResourcesAction") !== "save-draft") {
+    return null;
+  }
+
+  const id = formString(formData, "id").trim() || undefined;
+  const visibility = formString(formData, "visibility");
+
+  return {
+    id,
+    name: formString(formData, "name"),
+    description: formString(formData, "description"),
+    fileRef: formString(formData, "fileRef"),
+    visibility: isFreeResourceVisibility(visibility) ? visibility : "draft",
+    leadFormSchema: formString(formData, "leadFormSchema"),
+    leadFormTitle: formString(formData, "leadFormTitle"),
+    leadFormDescription: formString(formData, "leadFormDescription"),
+    leadFormSubmitLabel: formString(formData, "leadFormSubmitLabel"),
+    leadFormPrivacyNote: formString(formData, "leadFormPrivacyNote"),
+  };
+}
+
+const session = await requireRole(CONTENT_ADMIN_ROLES, Astro.request.headers);
+const submittedFormData =
+  Astro.request.method === "POST" ? await Astro.request.clone().formData() : null;
+const submittedValues = submittedFormData
+  ? getSubmittedFreeResourceValues(submittedFormData)
+  : null;
+const saveActionResult = Astro.getActionResult(
+  actions.freeResources.saveFreeResourceDraft,
+);
+const publishActionResult = Astro.getActionResult(
+  actions.freeResources.publishFreeResource,
+);
+const hideActionResult = Astro.getActionResult(
+  actions.freeResources.hideFreeResource,
+);
+const saveInputErrors = isInputError(saveActionResult?.error)
+  ? saveActionResult.error.fields
+  : {};
+const saveData = saveActionResult?.data;
+const publishData = publishActionResult?.data;
+const hideData = hideActionResult?.data;
+const resources = await getFreeResourceAdminList();
+const visibleCount = resources.filter((item) => item.visibility === "visible").length;
+const hiddenCount = resources.filter((item) => item.visibility === "hidden").length;
+const archivedCount = resources.filter((item) => item.visibility === "archived").length;
+const inputErrorResult: SaveFreeResourceDraftResult | undefined =
+  submittedValues && isInputError(saveActionResult?.error)
+    ? {
+        success: false,
+        values: submittedValues,
+        formError: "Check the highlighted resource fields.",
+      }
+    : undefined;
+const effectiveSaveResult = saveData ?? inputErrorResult;
+const saveResultTargetsAnyExisting = Boolean(
+  effectiveSaveResult?.values.id &&
+    resources.some((item) => item.id === effectiveSaveResult.values.id),
+);
+const newResourceResult =
+  effectiveSaveResult && !saveResultTargetsAnyExisting
+    ? effectiveSaveResult
+    : undefined;
+const newResourceValues = newResourceResult
+  ? newResourceResult.values
+  : getDefaultFreeResourceValues();
+const listSaveResult =
+  effectiveSaveResult && saveResultTargetsAnyExisting
+    ? effectiveSaveResult
+    : undefined;
+const saveFormError =
+  saveActionResult?.error && !isInputError(saveActionResult.error)
+    ? "Cannot save free resource right now."
+    : undefined;
+const publishFormError =
+  publishActionResult?.error ? "Cannot publish free resource right now." : undefined;
+const hideFormError =
+  hideActionResult?.error ? "Cannot hide free resource right now." : undefined;
+---
+
+<AdminShell session={session} title="Tai lieu mien phi" currentPath={Astro.url.pathname}>
+  <div class="space-y-6">
+    <AdminPageHeader
+      eyebrow="MVP-2"
+      title="Tai lieu mien phi"
+      description="Manage downloadable PDF lead magnets and their required public lead capture forms."
+      level="h1"
+    />
+
+    <AdminPanel as="section" labelledBy="free-resource-summary-title">
+      <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <div>
+          <h2 id="free-resource-summary-title" class="text-base font-semibold text-ink-900">
+            Resource workflow
+          </h2>
+          <p class="mt-1 text-sm leading-6 text-ink-700">
+            Save draft for admin work. Publish writes the public snapshot; hide removes a resource from public surfaces without deleting it.
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <AdminStatusBadge variant="success">{visibleCount} visible</AdminStatusBadge>
+          <AdminStatusBadge variant="warning">{hiddenCount} hidden</AdminStatusBadge>
+          <AdminStatusBadge variant="neutral">{archivedCount} archived</AdminStatusBadge>
+        </div>
+      </div>
+    </AdminPanel>
+
+    {
+      saveFormError && (
+        <AdminInlineMessage variant="danger">
+          {saveFormError}
+        </AdminInlineMessage>
+      )
+    }
+
+    <AdminPanel as="section" labelledBy="free-resource-create-title" spacious>
+      <FreeResourceForm
+        values={newResourceValues}
+        title="Create resource draft"
+        description="New resources stay private until a successful publish writes the public snapshot."
+        fieldErrors={newResourceResult && !newResourceResult.success ? newResourceResult.fieldErrors : {}}
+        inputErrors={newResourceResult ? saveInputErrors : {}}
+        formError={newResourceResult && !newResourceResult.success ? newResourceResult.formError : undefined}
+        successMessage={newResourceResult?.success ? newResourceResult.message : undefined}
+      />
+    </AdminPanel>
+
+    <FreeResourceList
+      resources={resources}
+      saveResult={listSaveResult}
+      saveInputErrors={saveInputErrors}
+      publishResult={publishData}
+      publishFormError={publishFormError}
+      hideResult={hideData}
+      hideFormError={hideFormError}
+    />
+  </div>
+</AdminShell>

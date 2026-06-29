@@ -1,0 +1,198 @@
+---
+import type { MediaAssetListItem } from "@server/media/media.types";
+import type { MediaReferenceKind } from "@server/media/schemas";
+
+interface Props {
+  items: MediaAssetListItem[];
+  targetInputId: string;
+  targetFieldName: string;
+  label?: string;
+  dialogId?: string;
+  allowedMediaKinds?: MediaReferenceKind[];
+  allowedExtensions?: readonly string[];
+}
+
+const {
+  items,
+  targetInputId,
+  targetFieldName,
+  label = "Chon tu Media Library",
+  dialogId = `media-picker-${targetInputId}`,
+  allowedMediaKinds = ["image"],
+  allowedExtensions = [],
+} = Astro.props as Props;
+
+const allowedItems = items.filter((item) => {
+  const kindAllowed = allowedMediaKinds.includes(item.mediaKind);
+  const extensionAllowed =
+    allowedExtensions.length === 0 || allowedExtensions.includes(item.extension);
+
+  return kindAllowed && extensionAllowed;
+});
+---
+
+<div class="mt-2" data-media-picker-target={targetFieldName}>
+  <button
+    type="button"
+    class="focus-ring admin-button-secondary"
+    data-media-picker-open={dialogId}
+    data-media-picker-target-input={targetInputId}
+  >
+    {label}
+  </button>
+
+  <dialog
+    id={dialogId}
+    class="w-[min(42rem,calc(100vw-2rem))] rounded-[8px] border border-ink-200 p-0 shadow-xl"
+    data-media-picker-dialog
+    data-media-picker-target={targetFieldName}
+    data-media-picker-target-input={targetInputId}
+    data-allowed-media-kinds={allowedMediaKinds.join(",")}
+    data-allowed-extensions={allowedExtensions.join(",")}
+  >
+    <div class="border-b border-ink-900/10 p-4">
+      <div class="flex items-start justify-between gap-4">
+        <div>
+          <h3 class="text-base font-semibold text-ink-900">Media Library</h3>
+          <p class="mt-1 text-sm leading-6 text-ink-700">
+            Chon media phu hop de dien vao truong hien tai.
+          </p>
+        </div>
+        <button type="button" class="focus-ring admin-button-secondary" data-media-picker-close>
+          Dong
+        </button>
+      </div>
+    </div>
+
+    <div class="border-b border-ink-900/10 p-4">
+      <label class="grid gap-1 text-sm font-medium text-ink-900">
+        Tim media
+        <input
+          class="form-field"
+          type="search"
+          placeholder="Tim theo ten, path hoac dinh dang"
+          data-media-picker-search
+        />
+      </label>
+    </div>
+
+    <div class="max-h-[60vh] overflow-auto p-4">
+      {allowedItems.length === 0 ? (
+        <p class="text-sm leading-6 text-ink-700">
+          Chua co media phu hop trong 100 muc gan day.
+        </p>
+      ) : (
+        <div class="grid gap-3" data-media-picker-list>
+          {allowedItems.map((item) => (
+            <button
+              type="button"
+              class="focus-ring grid min-h-14 gap-1 rounded-[8px] border border-ink-900/10 bg-white p-3 text-left hover:border-skyline-500"
+              data-media-picker-select
+              data-media-picker-reference={item.reference}
+              data-media-picker-target-input={targetInputId}
+              data-media-picker-search-text={`${item.label} ${item.reference} ${item.mediaKind} ${item.extension} ${item.originalFileName}`.toLowerCase()}
+            >
+              <span class="font-semibold text-ink-900">{item.label}</span>
+              <span class="break-all text-xs text-ink-600">{item.reference}</span>
+              <span class="text-xs uppercase tracking-wide text-ink-500">
+                {item.mediaKind} {item.extension}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+      <p class="mt-3 text-sm leading-6 text-ink-700" data-media-picker-empty hidden>
+        Khong tim thay media phu hop.
+      </p>
+    </div>
+  </dialog>
+</div>
+
+<script is:inline>
+  const openButtons = document.querySelectorAll("[data-media-picker-open]");
+
+  for (const button of openButtons) {
+    if (!(button instanceof HTMLButtonElement) || button.dataset.mediaPickerBound === "true") {
+      continue;
+    }
+
+    button.dataset.mediaPickerBound = "true";
+    button.addEventListener("click", () => {
+      const dialogId = button.dataset.mediaPickerOpen;
+      const dialog = dialogId ? document.getElementById(dialogId) : null;
+
+      if (dialog instanceof HTMLDialogElement) {
+        dialog.showModal();
+      }
+    });
+  }
+
+  for (const dialog of document.querySelectorAll("[data-media-picker-dialog]")) {
+    if (!(dialog instanceof HTMLDialogElement) || dialog.dataset.mediaPickerBound === "true") {
+      continue;
+    }
+
+    dialog.dataset.mediaPickerBound = "true";
+    dialog.addEventListener("click", (event) => {
+      const target = event.target;
+      const closeButton = target instanceof Element ? target.closest("[data-media-picker-close]") : null;
+      const selectButton = target instanceof Element ? target.closest("[data-media-picker-select]") : null;
+
+      if (closeButton) {
+        dialog.close();
+        return;
+      }
+
+      if (selectButton instanceof HTMLElement) {
+        const selectedReference = selectButton.dataset.mediaPickerReference ?? "";
+        const targetInputId =
+          selectButton.dataset.mediaPickerTargetInput ??
+          dialog.dataset.mediaPickerTargetInput ??
+          "";
+        const input = document.getElementById(targetInputId);
+
+        if (input instanceof HTMLInputElement) {
+          input.value = selectedReference;
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          input.dispatchEvent(new Event("change", { bubbles: true }));
+          input.focus();
+        }
+
+        dialog.close();
+      }
+    });
+
+    dialog.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        dialog.close();
+      }
+    });
+
+    const searchInput = dialog.querySelector("[data-media-picker-search]");
+
+    if (searchInput instanceof HTMLInputElement) {
+      searchInput.addEventListener("input", () => {
+        const query = searchInput.value.trim().toLowerCase();
+        const options = Array.from(dialog.querySelectorAll("[data-media-picker-select]"));
+        let visibleCount = 0;
+
+        for (const option of options) {
+          if (!(option instanceof HTMLElement)) {
+            continue;
+          }
+
+          const searchableText = option.dataset.mediaPickerSearchText ?? "";
+          const isVisible = !query || searchableText.includes(query);
+
+          option.hidden = !isVisible;
+          visibleCount += isVisible ? 1 : 0;
+        }
+
+        const emptyMessage = dialog.querySelector("[data-media-picker-empty]");
+        if (emptyMessage instanceof HTMLElement) {
+          emptyMessage.hidden = visibleCount > 0;
+        }
+      });
+    }
+  }
+</script>

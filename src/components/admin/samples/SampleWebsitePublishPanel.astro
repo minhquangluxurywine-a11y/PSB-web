@@ -1,0 +1,133 @@
+---
+import { actions } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import AdminStatusBadge from "@components/admin/common/AdminStatusBadge.astro";
+import type {
+  ArchiveSampleWebsiteResult,
+  PublishSampleWebsiteResult,
+  SampleWebsiteListItem,
+} from "@server/samples/samples.types";
+
+interface Props {
+  item: SampleWebsiteListItem;
+  publishResult?: PublishSampleWebsiteResult;
+  archiveResult?: ArchiveSampleWebsiteResult;
+  formError?: string;
+}
+
+const {
+  item,
+  publishResult,
+  archiveResult,
+  formError,
+} = Astro.props as Props;
+const feedback =
+  publishResult?.message ??
+  publishResult?.formError ??
+  archiveResult?.message ??
+  archiveResult?.formError ??
+  formError;
+const feedbackVariant =
+  publishResult?.success || archiveResult?.success ? "success" : "danger";
+---
+
+<AdminPanel as="section" labelledBy={`sample-${item.id}-publish-title`}>
+  <div class="flex flex-col gap-3">
+    <div>
+      <h3 id={`sample-${item.id}-publish-title`} class="text-base font-semibold text-ink-900">
+        Publish & lifecycle
+      </h3>
+      <p class="mt-1 text-sm leading-6 text-ink-700">
+        Publish validates required fields and writes the public sample snapshot.
+      </p>
+    </div>
+
+    <div class="flex flex-wrap gap-2">
+      <AdminStatusBadge variant={item.statusVariant}>{item.statusLabel}</AdminStatusBadge>
+      <AdminStatusBadge variant={item.lifecycleVariant}>{item.lifecycleLabel}</AdminStatusBadge>
+    </div>
+
+    <dl class="grid gap-3 text-sm text-ink-700">
+      <div>
+        <dt class="font-semibold text-ink-900">Updated</dt>
+        <dd>{item.updatedAtLabel}</dd>
+      </div>
+      <div>
+        <dt class="font-semibold text-ink-900">Published</dt>
+        <dd>{item.publishedAtLabel}</dd>
+      </div>
+      <div>
+        <dt class="font-semibold text-ink-900">Media</dt>
+        <dd>{item.mediaSummary}</dd>
+      </div>
+    </dl>
+
+    {
+      feedback && (
+        <AdminInlineMessage variant={feedbackVariant}>
+          {feedback}
+        </AdminInlineMessage>
+      )
+    }
+
+    {
+      publishResult && !publishResult.success && publishResult.blockers && (
+        <ul class="grid gap-2 rounded-[8px] border border-amber-200 bg-amber-50 p-3 text-sm text-ink-700">
+          {publishResult.blockers.map((blocker) => (
+            <li>
+              <strong>{blocker.label}:</strong> {blocker.message}
+            </li>
+          ))}
+        </ul>
+      )
+    }
+
+    <div class="grid gap-3">
+      <form method="POST" action={actions.samples.publishSampleWebsite}>
+        <input type="hidden" name="id" value={item.id} />
+        <button type="submit" class="focus-ring admin-button-primary w-full">
+          Publish sample
+        </button>
+      </form>
+
+      <form
+        method="POST"
+        action={actions.samples.archiveSampleWebsite}
+        data-sample-archive-form
+        data-sample-name={item.name || item.id}
+      >
+        <input type="hidden" name="id" value={item.id} />
+        <button type="submit" class="focus-ring admin-button-danger w-full">
+          Archive sample
+        </button>
+      </form>
+    </div>
+  </div>
+</AdminPanel>
+
+<script is:inline>
+  const archiveBound = "data-sample-archive-bound";
+
+  if (document.documentElement.getAttribute(archiveBound) !== "true") {
+    document.documentElement.setAttribute(archiveBound, "true");
+
+    document.addEventListener("submit", (event) => {
+      const form = event.target;
+
+      if (!(form instanceof HTMLFormElement) || !form.matches("[data-sample-archive-form]")) {
+        return;
+      }
+
+      const sampleName = form.dataset.sampleName ?? "this sample";
+      const confirmed = window.confirm(
+        `Archive ${sampleName}? It stays traceable in admin and disappears from public cards after the archived state is published.`,
+      );
+
+      if (!confirmed) {
+        event.preventDefault();
+      }
+    });
+  }
+</script>

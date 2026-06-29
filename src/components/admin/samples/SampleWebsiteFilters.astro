@@ -1,0 +1,87 @@
+---
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import type { SampleWebsiteVisibilityFilter } from "@server/samples/queries";
+
+interface Props {
+  search: string;
+  industry: string;
+  visibility: SampleWebsiteVisibilityFilter;
+  industryOptions: string[];
+  resultCount: number;
+  resetHref?: string;
+}
+
+const {
+  search,
+  industry,
+  visibility,
+  industryOptions,
+  resultCount,
+  resetHref = "/admin/samples",
+} = Astro.props as Props;
+const visibilityFilters = [
+  { value: "all", label: "All" },
+  { value: "public", label: "Public" },
+  { value: "draft", label: "Draft" },
+  { value: "visible", label: "Visible" },
+  { value: "hidden", label: "Hidden" },
+  { value: "archived", label: "Archived" },
+] as const satisfies readonly { value: SampleWebsiteVisibilityFilter; label: string }[];
+---
+
+<AdminPanel as="section" labelledBy="sample-website-filters-title">
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <div>
+      <h2 id="sample-website-filters-title" class="text-base font-semibold text-ink-900">
+        Filter samples
+      </h2>
+      <p class="mt-1 text-sm leading-6 text-ink-700">
+        Search drafts, narrow by industry, or inspect only samples with public snapshots.
+      </p>
+    </div>
+    <p class="text-sm font-semibold text-ink-700">{resultCount} results</p>
+  </div>
+
+  <form method="GET" action="/admin/samples" class="mt-5 grid gap-4 lg:grid-cols-[minmax(12rem,1fr)_minmax(12rem,18rem)_minmax(10rem,14rem)_auto_auto] lg:items-end">
+    <label class="grid gap-2 text-sm font-semibold text-ink-700">
+      Search
+      <input
+        class="form-field"
+        type="search"
+        name="search"
+        value={search}
+        placeholder="Name, industry, description"
+      />
+    </label>
+
+    <label class="grid gap-2 text-sm font-semibold text-ink-700">
+      Industry
+      <select class="form-field" name="industry">
+        <option value="">All industries</option>
+        {industryOptions.map((option) => (
+          <option value={option} selected={option === industry}>
+            {option}
+          </option>
+        ))}
+      </select>
+    </label>
+
+    <label class="grid gap-2 text-sm font-semibold text-ink-700">
+      Visibility
+      <select class="form-field" name="visibility">
+        {visibilityFilters.map((filter) => (
+          <option value={filter.value} selected={filter.value === visibility}>
+            {filter.label}
+          </option>
+        ))}
+      </select>
+    </label>
+
+    <button type="submit" class="focus-ring admin-button-primary">
+      Apply
+    </button>
+    <a href={resetHref} class="focus-ring admin-button-secondary text-center">
+      Reset
+    </a>
+  </form>
+</AdminPanel>

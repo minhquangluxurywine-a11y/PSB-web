@@ -1,0 +1,109 @@
+---
+import { actions } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import type {
+  LeadNoteValues,
+  SaveLeadNoteResult,
+} from "@server/leads/leads.types";
+
+type NoteInputErrors = Partial<Record<keyof LeadNoteValues, string[]>>;
+type LeadNoteFormMode = "create" | "edit";
+
+interface Props {
+  mode: LeadNoteFormMode;
+  leadId: string;
+  noteId?: string;
+  defaultBody?: string;
+  result?: SaveLeadNoteResult;
+  inputErrors?: NoteInputErrors;
+  class?: string;
+}
+
+const {
+  mode,
+  leadId,
+  noteId,
+  defaultBody = "",
+  result,
+  inputErrors = {},
+  class: className = "",
+} = Astro.props as Props;
+const isEdit = mode === "edit";
+const isTargetResult = isEdit
+  ? result?.values.noteId === noteId
+  : result?.values.leadId === leadId && !result?.values.noteId;
+const bodyValue = isTargetResult && result && !result.success
+  ? result.values.body
+  : defaultBody;
+const bodyError =
+  (isTargetResult && !result?.success ? result?.fieldErrors?.body : undefined) ??
+  inputErrors.body?.[0];
+const leadIdError =
+  (isTargetResult && !result?.success ? result?.fieldErrors?.leadId : undefined) ??
+  inputErrors.leadId?.[0];
+const noteIdError =
+  (isEdit && isTargetResult && !result?.success
+    ? result?.fieldErrors?.noteId
+    : undefined) ?? (isEdit ? inputErrors.noteId?.[0] : undefined);
+const formError = isTargetResult && !result?.success ? result?.formError : undefined;
+const successMessage = isTargetResult && result?.success ? result.message : undefined;
+const formAction = isEdit ? actions.leads.updateLeadNote : actions.leads.createLeadNote;
+const baseId = `lead-note-${isEdit ? noteId : "new"}`;
+const bodyId = `${baseId}-body`;
+const helpId = `${baseId}-help`;
+const errorId = `${baseId}-error`;
+const descriptionIds = bodyError ? `${helpId} ${errorId}` : helpId;
+const submitLabel = isEdit ? "Lưu ghi chú" : "Thêm ghi chú";
+const label = isEdit ? "Sửa ghi chú" : "Ghi chú mới";
+const formClass = ["space-y-3", className].filter(Boolean).join(" ");
+---
+
+{
+  successMessage && (
+    <AdminInlineMessage variant="success">
+      {successMessage}
+    </AdminInlineMessage>
+  )
+}
+
+{
+  (formError || leadIdError || noteIdError) && (
+    <AdminInlineMessage variant="danger">
+      {formError || leadIdError || noteIdError}
+    </AdminInlineMessage>
+  )
+}
+
+<form method="POST" action={formAction} class={formClass} novalidate>
+  <input type="hidden" name="leadId" value={leadId} />
+  {isEdit && <input type="hidden" name="noteId" value={noteId} />}
+
+  <div>
+    <label for={bodyId} class="mb-2 block text-sm font-semibold text-ink-900">
+      {label}
+    </label>
+    <textarea
+      id={bodyId}
+      class="form-field min-h-28 resize-y text-sm"
+      name="body"
+      maxlength="4000"
+      aria-invalid={bodyError ? "true" : undefined}
+      aria-describedby={descriptionIds}
+    >{bodyValue}</textarea>
+    <p id={helpId} class="admin-field-help">
+      Ghi lại nội dung đã trao đổi, bước tiếp theo hoặc lưu ý khi follow-up.
+    </p>
+    {
+      bodyError && (
+        <p id={errorId} class="admin-field-message admin-field-message-error">
+          {bodyError}
+        </p>
+      )
+    }
+  </div>
+
+  <button type="submit" class="focus-ring admin-button-primary min-h-11 px-3 py-2">
+    {submitLabel}
+  </button>
+</form>

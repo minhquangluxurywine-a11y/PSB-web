@@ -1,0 +1,343 @@
+---
+import { actions, isInputError } from "astro:actions";
+import { Search } from "@lucide/astro";
+import ActionLink from "@components/ActionLink.astro";
+import FreeResourceLeadForm from "@components/FreeResourceLeadForm.astro";
+import ImagePlaceholder from "@components/ImagePlaceholder.astro";
+import SectionHeader from "@components/SectionHeader.astro";
+import BaseLayout from "@layouts/BaseLayout.astro";
+import { articles } from "@data/content";
+import { getPublishedFixedPageContent } from "@server/content/public";
+import { getPublishedFreeResources } from "@server/free-resources/public";
+import {
+  getPublicFeaturedKnowledgeArticles,
+  getPublicKnowledgeArticles,
+  getPublicKnowledgeCategories,
+} from "@server/knowledge/public";
+import type { FreeResourceLeadValues } from "@server/leads/leads.types";
+
+export const prerender = false;
+
+function formString(formData: FormData, field: string) {
+  return formData.has(field) ? String(formData.get(field)) : "";
+}
+
+function getSubmittedFreeResourceLeadValues(
+  formData: FormData | null,
+): Partial<FreeResourceLeadValues> {
+  if (!formData?.has("resourceId")) {
+    return {};
+  }
+
+  return {
+    resourceId: formString(formData, "resourceId").trim(),
+    fullName: formString(formData, "fullName"),
+    phone: formString(formData, "phone"),
+    email: formString(formData, "email"),
+    field: formString(formData, "field"),
+    budget: formString(formData, "budget"),
+    goal: formString(formData, "goal"),
+  };
+}
+
+const pageContent = await getPublishedFixedPageContent("kien-thuc");
+const hero = pageContent!.seoHero;
+const section = (key: string) => pageContent!.sectionsByKey.get(key);
+const hasSection = (key: string) => pageContent!.sectionsByKey.has(key);
+const sectionField = (key: string, fieldKey: string, fallback = "") =>
+  section(key)?.fields[fieldKey]?.trim() || fallback;
+const sectionItems = (key: string) => section(key)?.items ?? [];
+const publicSearch = Astro.url.searchParams.get("search")?.trim() ?? "";
+const requestedPublicCategorySlug =
+  Astro.url.searchParams.get("category")?.trim() ||
+  Astro.url.searchParams.get("categorySlug")?.trim() ||
+  "";
+const publicCategoryModel = await getPublicKnowledgeCategories();
+const publicCategoryBySlug = new Map(
+  publicCategoryModel.items.map((category) => [category.slug, category]),
+);
+const sectionCategoryCards = sectionItems("categories").map((item, index) => {
+  const name = item.fields.title || item.id;
+  const fallbackCategory =
+    publicCategoryModel.source === "fallback"
+      ? publicCategoryModel.items.find((category) => category.name === name) ??
+        publicCategoryModel.items[index]
+      : undefined;
+
+  return {
+    id: fallbackCategory?.id ?? item.id ?? `section-category-${index}`,
+    name,
+    slug: fallbackCategory?.slug ?? item.id ?? `section-category-${index}`,
+  };
+});
+const categoryCards =
+  publicCategoryModel.source === "fallback" && sectionCategoryCards.length > 0
+    ? sectionCategoryCards
+    : publicCategoryModel.items;
+const selectedCategory = publicCategoryBySlug.get(requestedPublicCategorySlug);
+const publicCategorySlug = selectedCategory?.slug ?? "";
+const publicFeaturedArticleModel = await getPublicFeaturedKnowledgeArticles();
+const publicArticleModel = await getPublicKnowledgeArticles({
+  search: publicSearch,
+  categorySlug: publicCategorySlug,
+});
+const publishedFreeResourceModel = await getPublishedFreeResources();
+const publishedFreeResources = publishedFreeResourceModel.items;
+const submittedLeadFormData =
+  Astro.request.method === "POST" ? await Astro.request.clone().formData() : null;
+const submittedFreeResourceLeadValues =
+  getSubmittedFreeResourceLeadValues(submittedLeadFormData);
+const freeResourceLeadActionResult = Astro.getActionResult(
+  actions.freeResourceLeads.submitFreeResourceLead,
+);
+const freeResourceLeadInputErrors = isInputError(freeResourceLeadActionResult?.error)
+  ? freeResourceLeadActionResult.error.fields
+  : {};
+const freeResourceLeadActionError =
+  freeResourceLeadActionResult?.error &&
+  !isInputError(freeResourceLeadActionResult.error)
+    ? "Khong the tao lead tai lieu luc nay. Vui long thu lai."
+    : undefined;
+const freeResourceLeadResult = freeResourceLeadActionResult?.data;
+const freeResourceLeadSubmittedResourceVisible = publishedFreeResources.some(
+  (item) => item.id === submittedFreeResourceLeadValues.resourceId,
+);
+const freeResourceLeadOrphanError =
+  freeResourceLeadResult &&
+  !freeResourceLeadResult.success &&
+  submittedFreeResourceLeadValues.resourceId &&
+  !freeResourceLeadSubmittedResourceVisible
+    ? freeResourceLeadResult.formError
+    : undefined;
+const shouldRenderFreeResourceSection =
+  hasSection("free-resource-form") &&
+  (publishedFreeResources.length > 0 || Boolean(freeResourceLeadOrphanError));
+const fallbackArticleCards = articles.map((article) => ({
+  title: article.title,
+  category: article.category,
+  excerpt: article.excerpt,
+  href: "#",
+}));
+const publicFeaturedArticleCards = publicFeaturedArticleModel.items.map((article) => ({
+  title: article.title,
+  category: article.categoryName,
+  excerpt: article.excerpt,
+  href: article.href,
+}));
+const staticFeaturedArticleCards = sectionItems("featured-articles").length > 0
+  ? sectionItems("featured-articles").slice(0, 3).map((item, index) => ({
+      title: item.fields.title || articles[index]?.title || item.id,
+      category: articles[index]?.category || item.fields.title || "",
+      excerpt: item.fields.description || articles[index]?.excerpt || "",
+      href: "#",
+    }))
+  : fallbackArticleCards.slice(0, 3);
+const featuredArticleCards = publicFeaturedArticleModel.source === "published"
+  ? publicFeaturedArticleCards
+  : staticFeaturedArticleCards;
+const publicArticleListItems = publicArticleModel.source === "fallback" && !publicArticleModel.hasActiveFilters
+  ? publicArticleModel.items.slice(3)
+  : publicArticleModel.items;
+const articleListCards = publicArticleListItems.map((article) => ({
+  title: article.title,
+  category: article.categoryName,
+  excerpt: article.excerpt,
+  href: article.href,
+}));
+const hasActiveKnowledgeFilters = Boolean(publicSearch || publicCategorySlug);
+const filterSummaryParts = [
+  publicSearch ? `từ khóa "${publicSearch}"` : "",
+  publicCategorySlug
+    ? `chuyên mục "${selectedCategory?.name ?? publicCategorySlug}"`
+    : "",
+].filter(Boolean);
+const knowledgeResultLabel = hasActiveKnowledgeFilters
+  ? `${articleListCards.length} bài viết phù hợp ${filterSummaryParts.join(", ")}`
+  : `${articleListCards.length} bài viết đang hiển thị`;
+
+function buildKnowledgeListHref({
+  search = publicSearch,
+  categorySlug = publicCategorySlug,
+}: {
+  search?: string;
+  categorySlug?: string;
+} = {}) {
+  const params = new URLSearchParams();
+  const normalizedSearch = search.trim();
+  const normalizedCategorySlug = categorySlug.trim();
+
+  if (normalizedSearch) {
+    params.set("search", normalizedSearch);
+  }
+
+  if (normalizedCategorySlug) {
+    params.set("category", normalizedCategorySlug);
+  }
+
+  const query = params.toString();
+
+  return query ? `/kien-thuc?${query}#bai-viet` : "/kien-thuc#bai-viet";
+}
+---
+
+<BaseLayout title={hero.seoTitle} description={hero.metaDescription}>
+  <section class="section-band">
+    <div class="container-page">
+      <div class="mx-auto max-w-4xl text-center">
+        <p class="mb-4 text-sm font-bold uppercase tracking-[0.16em] text-honey-600">{hero.heroEyebrow}</p>
+        <h1 class="text-balance text-4xl font-black leading-tight text-ink-900 md:text-6xl">{hero.heroTitle}</h1>
+        <p class="mt-5 text-lg leading-8 text-ink-500">{hero.heroDescription}</p>
+        {(hero.primaryCtaHref || hero.secondaryCtaHref) && (
+          <div class="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+            {hero.primaryCtaHref && hero.primaryCtaLabel && <ActionLink href={hero.primaryCtaHref}>{hero.primaryCtaLabel}</ActionLink>}
+            {hero.secondaryCtaHref && hero.secondaryCtaLabel && <ActionLink href={hero.secondaryCtaHref} variant="outline">{hero.secondaryCtaLabel}</ActionLink>}
+          </div>
+        )}
+        <form class="mx-auto mt-8 flex max-w-2xl items-center gap-3 rounded-[8px] border border-ink-900/10 bg-white p-3 shadow-sm" method="GET" action="/kien-thuc">
+          <Search class="ml-2 shrink-0 text-ink-500" size={20} />
+          <input class="w-full border-0 bg-transparent py-2 text-ink-900 outline-none" type="search" name="search" value={publicSearch} placeholder="Tìm kiếm bài viết..." />
+          {publicCategorySlug && <input type="hidden" name="category" value={publicCategorySlug} />}
+          <button type="submit" class="focus-ring min-h-10 rounded-[8px] bg-ink-900 px-4 text-sm font-bold text-white hover:bg-ink-700">Tìm</button>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  {hasSection("featured-articles") && (
+  <section class="section-tight bg-white">
+    <div class="container-page">
+      <SectionHeader eyebrow="Bài viết nổi bật" title={sectionField("featured-articles", "title", "Ba chủ đề khách hàng PSB thường quan tâm đầu tiên")} />
+      <div class="mt-9 grid gap-5 lg:grid-cols-3">
+        {featuredArticleCards.map((article) => (
+          <article class="rounded-[8px] border border-ink-900/10 bg-white p-4 shadow-sm">
+            <ImagePlaceholder caption={`Placeholder: ảnh minh họa bài viết ${article.category}`} class="min-h-[15rem]" />
+            <div class="pt-5">
+              <p class="text-sm font-bold text-honey-600">{article.category}</p>
+              <h3 class="mt-2 text-xl font-extrabold leading-tight text-ink-900">{article.title}</h3>
+              <p class="mt-3 text-sm leading-6 text-ink-500">{article.excerpt}</p>
+              <ActionLink href={article.href} variant="ghost" class="mt-3 px-0">Đọc thêm</ActionLink>
+            </div>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+  )}
+
+  {hasSection("categories") && categoryCards.length > 0 && (
+  <section class="section-tight">
+    <div class="container-page">
+      <SectionHeader eyebrow="Chuyên mục" title={sectionField("categories", "title", "4 cụm nội dung SEO đầu tiên của PSB")} />
+      <div class="mt-8 grid gap-4 md:grid-cols-4">
+        <a href={buildKnowledgeListHref({ categorySlug: "", search: publicSearch })} class:list={[
+          "focus-ring rounded-[8px] border p-5 text-lg font-extrabold shadow-sm",
+          publicCategorySlug
+            ? "border-ink-900/10 bg-white text-ink-900 hover:border-honey-400 hover:bg-honey-50"
+            : "border-honey-400 bg-honey-50 text-ink-900",
+        ]}>
+          Tất cả
+        </a>
+        {categoryCards.map((category) => (
+          <a href={buildKnowledgeListHref({ categorySlug: category.slug, search: publicSearch })} class:list={[
+            "focus-ring rounded-[8px] border p-5 text-lg font-extrabold text-ink-900 shadow-sm hover:border-honey-400 hover:bg-honey-50",
+            publicCategorySlug === category.slug
+              ? "border-honey-400 bg-honey-50"
+              : "border-ink-900/10 bg-white",
+          ]} aria-current={publicCategorySlug === category.slug ? "true" : undefined}>
+            {category.name}
+          </a>
+        ))}
+      </div>
+    </div>
+  </section>
+  )}
+
+  {hasSection("article-list") && (
+  <section id="bai-viet" class="section-tight bg-white">
+    <div class="container-page">
+      <SectionHeader eyebrow="Danh sách bài viết" title={sectionField("article-list", "title", "Nội dung mẫu để khởi động thư viện kiến thức")} />
+      <div class="mt-6 flex flex-col gap-3 border-y border-ink-900/10 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <p class="text-sm font-semibold text-ink-700" data-knowledge-result-count>
+          {knowledgeResultLabel}
+        </p>
+        {hasActiveKnowledgeFilters && (
+          <a href="/kien-thuc#bai-viet" class="focus-ring rounded-[8px] border border-ink-900/10 px-4 py-2 text-sm font-bold text-ink-900 hover:border-honey-400 hover:bg-honey-50">
+            Xóa bộ lọc
+          </a>
+        )}
+      </div>
+      <div class="mt-8 grid gap-5 md:grid-cols-2">
+        {articleListCards.map((article) => (
+          <article class="grid gap-4 rounded-[8px] border border-ink-900/10 bg-white p-4 shadow-sm sm:grid-cols-[11rem_1fr]">
+            <ImagePlaceholder caption={`Placeholder: ${article.category}`} class="min-h-[11rem]" />
+            <div>
+              <p class="text-sm font-bold text-honey-600">{article.category}</p>
+              <h3 class="mt-2 text-xl font-extrabold leading-tight text-ink-900">{article.title}</h3>
+              <p class="mt-3 text-sm leading-6 text-ink-500">{article.excerpt}</p>
+              <ActionLink href={article.href} variant="ghost" class="mt-3 px-0">Đọc thêm</ActionLink>
+            </div>
+          </article>
+        ))}
+      </div>
+      {articleListCards.length === 0 && hasActiveKnowledgeFilters && (
+        <div class="mt-8 rounded-[8px] border border-ink-900/10 bg-white p-8 text-center shadow-sm" data-knowledge-list-state="no-match">
+          <h3 class="text-xl font-extrabold text-ink-900">Không có bài viết phù hợp</h3>
+          <p class="mx-auto mt-3 max-w-2xl text-sm leading-6 text-ink-600">
+            Không có bài viết phù hợp bộ lọc hiện tại. Hãy thử từ khóa khác hoặc xóa bộ lọc để xem toàn bộ thư viện.
+          </p>
+          <ActionLink href="/kien-thuc#bai-viet" variant="ghost" class="mt-5 px-0">Xóa bộ lọc</ActionLink>
+        </div>
+      )}
+      {articleListCards.length === 0 && !hasActiveKnowledgeFilters && (
+        <div class="mt-8 rounded-[8px] border border-ink-900/10 bg-white p-8 text-center shadow-sm" data-knowledge-list-state="empty">
+          <h3 class="text-xl font-extrabold text-ink-900">Chưa có bài viết công khai</h3>
+          <p class="mx-auto mt-3 max-w-2xl text-sm leading-6 text-ink-600">
+            Thư viện kiến thức sẽ hiển thị khi có bài viết đã xuất bản và chuyên mục đang hiển thị.
+          </p>
+        </div>
+      )}
+    </div>
+  </section>
+  )}
+
+  {shouldRenderFreeResourceSection && (
+  <section class="section-band">
+    <div class="container-page">
+      <div>
+        <SectionHeader eyebrow="Tài liệu miễn phí" title={sectionField("free-resource-form", "title", "Tài liệu miễn phí")} description={sectionField("free-resource-form", "description", "Các tài liệu PSB đang phát hành công khai.")} />
+        {freeResourceLeadOrphanError && (
+          <p class="mt-6 rounded-[8px] border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-700">
+            {freeResourceLeadOrphanError}
+          </p>
+        )}
+        {publishedFreeResources.length > 0 && (
+        <div class="mt-6 grid gap-3 md:grid-cols-2">
+          {publishedFreeResources.map((item) => (
+            <FreeResourceLeadForm
+              item={item}
+              result={freeResourceLeadResult}
+              inputErrors={freeResourceLeadInputErrors}
+              actionError={freeResourceLeadActionError}
+              submittedResourceId={submittedFreeResourceLeadValues.resourceId}
+              submittedValues={submittedFreeResourceLeadValues}
+            />
+          ))}
+        </div>
+        )}
+      </div>
+    </div>
+  </section>
+  )}
+
+  {hasSection("final-cta") && (
+  <section class="section-tight bg-ink-900 text-white">
+    <div class="container-page flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
+      <div>
+        <h2 class="text-3xl font-black">{sectionField("final-cta", "title", "Muốn Xây Dựng Thương Hiệu Cá Nhân Chuyên Nghiệp?")}</h2>
+        <p class="mt-3 text-white/72">{sectionField("final-cta", "description", "PSB sẵn sàng đồng hành cùng bạn.")}</p>
+      </div>
+      <ActionLink href={sectionField("final-cta", "primaryCtaHref", "/lien-he")} variant="secondary">{sectionField("final-cta", "primaryCtaLabel", "Đăng ký tư vấn")}</ActionLink>
+    </div>
+  </section>
+  )}
+</BaseLayout>

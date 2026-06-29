@@ -1,0 +1,338 @@
+---
+import { actions } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import MediaPickerDialog from "@components/admin/media/MediaPickerDialog.astro";
+import type {
+  SampleWebsiteDraftValues,
+  SampleWebsiteFieldErrors,
+} from "@server/samples/samples.types";
+import { SAMPLE_IMAGE_MEDIA_EXTENSIONS } from "@server/samples/schemas";
+import type { MediaAssetListItem } from "@server/media/media.types";
+
+type InputErrors = Partial<Record<keyof SampleWebsiteDraftValues, string[]>>;
+
+interface Props {
+  values: SampleWebsiteDraftValues;
+  title: string;
+  description?: string;
+  fieldErrors?: SampleWebsiteFieldErrors;
+  inputErrors?: InputErrors;
+  formError?: string;
+  successMessage?: string;
+  mediaPickerItems?: MediaAssetListItem[];
+}
+
+const {
+  values,
+  title,
+  description,
+  fieldErrors = {},
+  inputErrors = {},
+  formError,
+  successMessage,
+  mediaPickerItems = [],
+} = Astro.props as Props;
+
+function errorFor(field: keyof SampleWebsiteDraftValues) {
+  return fieldErrors[field] ?? inputErrors[field]?.[0];
+}
+
+const formId = values.id ? `sample-${values.id}` : "sample-new";
+const visibilityOptions = [
+  { value: "draft", label: "Draft" },
+  { value: "visible", label: "Visible" },
+  { value: "hidden", label: "Hidden" },
+  { value: "archived", label: "Archived" },
+];
+---
+
+<form
+  method="POST"
+  action={actions.samples.saveSampleWebsiteDraft}
+  class="space-y-5"
+  novalidate
+  data-sample-website-draft-form
+  data-sample-name={values.name || values.id || "this sample"}
+  data-initial-visibility={values.visibility}
+>
+  <input type="hidden" name="_samplesAction" value="save-draft" />
+  {values.id && <input type="hidden" name="id" value={values.id} />}
+
+  <div>
+    <h3 class="text-base font-semibold text-ink-900">{title}</h3>
+    {description && <p class="mt-1 text-sm leading-6 text-ink-700">{description}</p>}
+  </div>
+
+  {
+    successMessage && (
+      <AdminInlineMessage variant="success">
+        {successMessage}
+      </AdminInlineMessage>
+    )
+  }
+
+  {
+    formError && (
+      <AdminInlineMessage variant="danger">
+        {formError}
+      </AdminInlineMessage>
+    )
+  }
+
+  <section aria-labelledby={`${formId}-main-title`} class="space-y-4">
+    <h4 id={`${formId}-main-title`} class="text-sm font-semibold text-ink-900">
+      Thong tin chinh
+    </h4>
+    <div class="grid gap-4 lg:grid-cols-2">
+      <div>
+        <label for={`${formId}-name`} class="mb-2 flex items-center gap-2 text-sm font-medium text-ink-900">
+          <span>Name</span>
+          <span class="admin-status-badge admin-status-badge-info">Required to publish</span>
+        </label>
+        <input
+          id={`${formId}-name`}
+          class="form-field"
+          type="text"
+          name="name"
+          value={values.name}
+          aria-invalid={Boolean(errorFor("name")) ? "true" : undefined}
+        />
+        {errorFor("name") && <p class="admin-field-message admin-field-message-error">{errorFor("name")}</p>}
+      </div>
+
+      <div>
+        <label for={`${formId}-industry`} class="mb-2 flex items-center gap-2 text-sm font-medium text-ink-900">
+          <span>Industry</span>
+          <span class="admin-status-badge admin-status-badge-info">Required to publish</span>
+        </label>
+        <input
+          id={`${formId}-industry`}
+          class="form-field"
+          type="text"
+          name="industry"
+          value={values.industry}
+          aria-invalid={Boolean(errorFor("industry")) ? "true" : undefined}
+        />
+        {errorFor("industry") && <p class="admin-field-message admin-field-message-error">{errorFor("industry")}</p>}
+      </div>
+
+      <div>
+        <label for={`${formId}-priceFrom`} class="mb-2 flex items-center gap-2 text-sm font-medium text-ink-900">
+          <span>Starting price</span>
+          <span class="admin-status-badge admin-status-badge-info">Required to publish</span>
+        </label>
+        <input
+          id={`${formId}-priceFrom`}
+          class="form-field"
+          type="text"
+          name="priceFrom"
+          value={values.priceFrom}
+          aria-invalid={Boolean(errorFor("priceFrom")) ? "true" : undefined}
+        />
+        {errorFor("priceFrom") && <p class="admin-field-message admin-field-message-error">{errorFor("priceFrom")}</p>}
+      </div>
+
+      <div>
+        <label for={`${formId}-displayOrder`} class="mb-2 block text-sm font-medium text-ink-900">
+          Display order
+        </label>
+        <input
+          id={`${formId}-displayOrder`}
+          class="form-field"
+          type="number"
+          min="0"
+          step="1"
+          name="displayOrder"
+          value={values.displayOrder}
+          aria-invalid={Boolean(errorFor("displayOrder")) ? "true" : undefined}
+        />
+        {errorFor("displayOrder") && <p class="admin-field-message admin-field-message-error">{errorFor("displayOrder")}</p>}
+      </div>
+
+      <div class="lg:col-span-2">
+        <label for={`${formId}-shortDescription`} class="mb-2 flex items-center gap-2 text-sm font-medium text-ink-900">
+          <span>Short description</span>
+          <span class="admin-status-badge admin-status-badge-info">Required to publish</span>
+        </label>
+        <textarea
+          id={`${formId}-shortDescription`}
+          class="form-field min-h-24"
+          name="shortDescription"
+          aria-invalid={Boolean(errorFor("shortDescription")) ? "true" : undefined}
+        >{values.shortDescription}</textarea>
+        {errorFor("shortDescription") && <p class="admin-field-message admin-field-message-error">{errorFor("shortDescription")}</p>}
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby={`${formId}-media-title`} class="space-y-4">
+    <h4 id={`${formId}-media-title`} class="text-sm font-semibold text-ink-900">
+      Media
+    </h4>
+    <div class="grid gap-4">
+      {[
+        ["thumbnailRef", "Thumbnail reference", values.thumbnailRef],
+        ["desktopImageRef", "Desktop image reference", values.desktopImageRef],
+        ["mobileImageRef", "Mobile image reference", values.mobileImageRef],
+      ].map(([name, label, value]) => (
+        <div>
+          <label for={`${formId}-${name}`} class="mb-2 flex items-center gap-2 text-sm font-medium text-ink-900">
+            <span>{label}</span>
+            <span class="admin-status-badge admin-status-badge-info">Required to publish</span>
+          </label>
+          <input
+            id={`${formId}-${name}`}
+            class="form-field"
+            type="text"
+            name={name}
+            value={value}
+            aria-invalid={Boolean(errorFor(name as keyof SampleWebsiteDraftValues)) ? "true" : undefined}
+          />
+          <MediaPickerDialog
+            items={mediaPickerItems}
+            targetInputId={`${formId}-${name}`}
+            targetFieldName={name as string}
+            allowedMediaKinds={["image"]}
+            allowedExtensions={SAMPLE_IMAGE_MEDIA_EXTENSIONS}
+          />
+          <p class="admin-field-help">Use a site-root image path, http(s) image URL or Media Library selection.</p>
+          {errorFor(name as keyof SampleWebsiteDraftValues) && (
+            <p class="admin-field-message admin-field-message-error">
+              {errorFor(name as keyof SampleWebsiteDraftValues)}
+            </p>
+          )}
+        </div>
+      ))}
+    </div>
+  </section>
+
+  <section aria-labelledby={`${formId}-cta-title`} class="space-y-4">
+    <h4 id={`${formId}-cta-title`} class="text-sm font-semibold text-ink-900">
+      Demo & CTA
+    </h4>
+    <div class="grid gap-4 lg:grid-cols-2">
+      <div class="lg:col-span-2">
+        <label for={`${formId}-demoHref`} class="mb-2 flex items-center gap-2 text-sm font-medium text-ink-900">
+          <span>Demo link</span>
+          <span class="admin-status-badge admin-status-badge-info">Required to publish</span>
+        </label>
+        <input
+          id={`${formId}-demoHref`}
+          class="form-field"
+          type="text"
+          name="demoHref"
+          value={values.demoHref}
+          aria-invalid={Boolean(errorFor("demoHref")) ? "true" : undefined}
+        />
+        {errorFor("demoHref") && <p class="admin-field-message admin-field-message-error">{errorFor("demoHref")}</p>}
+      </div>
+
+      <div>
+        <label for={`${formId}-quoteCtaLabel`} class="mb-2 flex items-center gap-2 text-sm font-medium text-ink-900">
+          <span>Quote CTA label</span>
+          <span class="admin-status-badge admin-status-badge-info">Required to publish</span>
+        </label>
+        <input
+          id={`${formId}-quoteCtaLabel`}
+          class="form-field"
+          type="text"
+          name="quoteCtaLabel"
+          value={values.quoteCtaLabel}
+          aria-invalid={Boolean(errorFor("quoteCtaLabel")) ? "true" : undefined}
+        />
+        {errorFor("quoteCtaLabel") && <p class="admin-field-message admin-field-message-error">{errorFor("quoteCtaLabel")}</p>}
+      </div>
+
+      <div>
+        <label for={`${formId}-quoteCtaHref`} class="mb-2 flex items-center gap-2 text-sm font-medium text-ink-900">
+          <span>Quote CTA URL</span>
+          <span class="admin-status-badge admin-status-badge-info">Required to publish</span>
+        </label>
+        <input
+          id={`${formId}-quoteCtaHref`}
+          class="form-field"
+          type="text"
+          name="quoteCtaHref"
+          value={values.quoteCtaHref}
+          aria-invalid={Boolean(errorFor("quoteCtaHref")) ? "true" : undefined}
+        />
+        {errorFor("quoteCtaHref") && <p class="admin-field-message admin-field-message-error">{errorFor("quoteCtaHref")}</p>}
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby={`${formId}-status-title`} class="space-y-4">
+    <h4 id={`${formId}-status-title`} class="text-sm font-semibold text-ink-900">
+      Trang thai
+    </h4>
+    <div class="grid gap-4 lg:grid-cols-2">
+      <div>
+        <label for={`${formId}-visibility`} class="mb-2 block text-sm font-medium text-ink-900">
+          Visibility
+        </label>
+        <select
+          id={`${formId}-visibility`}
+          class="form-field"
+          name="visibility"
+          data-sample-website-visibility
+          aria-invalid={Boolean(errorFor("visibility")) ? "true" : undefined}
+        >
+          {visibilityOptions.map((option) => (
+            <option value={option.value} selected={values.visibility === option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        {errorFor("visibility") && <p class="admin-field-message admin-field-message-error">{errorFor("visibility")}</p>}
+      </div>
+    </div>
+  </section>
+
+  <div class="flex flex-col gap-3 border-t border-ink-900/10 pt-5 sm:flex-row sm:items-center">
+    <button type="submit" class="focus-ring admin-button-primary">
+      Save draft
+    </button>
+    <p class="text-sm leading-6 text-ink-700">
+      Draft saves stay in admin. Public sample cards change only after publish.
+    </p>
+  </div>
+</form>
+
+<script is:inline>
+  for (const form of document.querySelectorAll("[data-sample-website-draft-form]")) {
+    if (!(form instanceof HTMLFormElement)) {
+      continue;
+    }
+
+    if (form.dataset.hideConfirmBound === "true") {
+      continue;
+    }
+
+    form.dataset.hideConfirmBound = "true";
+
+    form.addEventListener("submit", (event) => {
+      const visibility = form.querySelector("[data-sample-website-visibility]");
+
+      if (!(visibility instanceof HTMLSelectElement)) {
+        return;
+      }
+
+      if (
+        (visibility.value !== "hidden" && visibility.value !== "archived") ||
+        visibility.value === form.dataset.initialVisibility
+      ) {
+        return;
+      }
+
+      const sampleName = form.dataset.sampleName ?? "this sample";
+      const confirmed = window.confirm(
+        `Change ${sampleName} to ${visibility.value}? Public sample cards update only after publish.`,
+      );
+
+      if (!confirmed) {
+        event.preventDefault();
+      }
+    });
+  }
+</script>

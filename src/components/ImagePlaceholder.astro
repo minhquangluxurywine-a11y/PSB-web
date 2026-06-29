@@ -1,0 +1,25 @@
+---
+import { Image } from "@lucide/astro";
+
+interface Props {
+  caption: string;
+  label?: string;
+  class?: string;
+}
+
+const { caption, label = "Ảnh minh họa", class: className = "" } = Astro.props;
+---
+
+<div class={`image-grid-bg relative overflow-hidden rounded-[8px] border border-honey-200 bg-honey-100/65 ${className}`}>
+  <div class="absolute inset-0 bg-[radial-gradient(circle_at_70%_20%,rgba(245,184,63,0.26),transparent_32%),linear-gradient(145deg,rgba(255,255,255,0.82),rgba(255,250,240,0.35))]"></div>
+  <div class="relative flex h-full min-h-[16rem] flex-col justify-between p-5">
+    <div class="flex items-center gap-2 text-sm font-bold text-ink-700">
+      <span class="grid size-9 place-items-center rounded-[8px] bg-white/80">
+        <Image size={18} />
+      </span>
+      {label}
+    </div>
+    <p class="rounded-[8px] bg-white/78 p-3 text-sm font-medium leading-6 text-ink-700 shadow-sm">{caption}</p>
+  </div>
+</div>
+

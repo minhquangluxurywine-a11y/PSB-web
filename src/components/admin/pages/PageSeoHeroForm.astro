@@ -1,0 +1,402 @@
+---
+import { actions } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import MediaPickerDialog from "@components/admin/media/MediaPickerDialog.astro";
+import type {
+  PageSeoHeroFieldErrors,
+  PageSeoHeroValues,
+} from "@server/content/content.types";
+import { HERO_IMAGE_MEDIA_EXTENSIONS } from "@server/content/schemas";
+import type { MediaAssetListItem } from "@server/media/media.types";
+
+type InputErrors = Partial<Record<keyof PageSeoHeroValues, string[]>>;
+type FieldType = "text" | "textarea" | "url";
+
+interface FieldDefinition {
+  name: keyof PageSeoHeroValues;
+  label: string;
+  help: string;
+  type?: FieldType;
+  publishRequired?: boolean;
+  warning?: {
+    recommendedMax: number;
+    hardMax: number;
+    counterDataAttribute: "data-seo-title-count" | "data-meta-description-count";
+  };
+}
+
+interface FieldSection {
+  title: string;
+  description: string;
+  fields: FieldDefinition[];
+}
+
+interface Props {
+  values: PageSeoHeroValues;
+  baselineValues?: PageSeoHeroValues;
+  fieldErrors?: PageSeoHeroFieldErrors;
+  inputErrors?: InputErrors;
+  formError?: string;
+  successMessage?: string;
+  mediaPickerItems?: MediaAssetListItem[];
+}
+
+const {
+  values,
+  baselineValues = values,
+  fieldErrors = {},
+  inputErrors = {},
+  formError,
+  successMessage,
+  mediaPickerItems = [],
+} = Astro.props as Props;
+
+const formFields = [
+  "pageSlug",
+  "seoTitle",
+  "metaDescription",
+  "heroEyebrow",
+  "heroTitle",
+  "heroDescription",
+  "primaryCtaLabel",
+  "primaryCtaHref",
+  "secondaryCtaLabel",
+  "secondaryCtaHref",
+  "heroMediaRef",
+] as const satisfies readonly (keyof PageSeoHeroValues)[];
+
+function getFormSnapshot(snapshotValues: PageSeoHeroValues) {
+  const params = new URLSearchParams();
+
+  for (const field of formFields) {
+    params.set(field, snapshotValues[field]);
+  }
+
+  return params.toString();
+}
+
+function errorFor(field: keyof PageSeoHeroValues) {
+  return fieldErrors[field] ?? inputErrors[field]?.[0];
+}
+
+const sections: FieldSection[] = [
+  {
+    title: "SEO",
+    description: "Metadata riêng của trang. Gợi ý độ dài giúp search snippet gọn hơn, hard cap dùng để chặn dữ liệu quá dài.",
+    fields: [
+      {
+        name: "seoTitle",
+        label: "Tiêu đề SEO",
+        help: "Khuyến nghị tối đa 60 ký tự; hệ thống chặn khi vượt 70 ký tự.",
+        publishRequired: true,
+        warning: {
+          recommendedMax: 60,
+          hardMax: 70,
+          counterDataAttribute: "data-seo-title-count",
+        },
+      },
+      {
+        name: "metaDescription",
+        label: "Mô tả meta",
+        help: "Khuyến nghị tối đa 160 ký tự; hệ thống chặn khi vượt 170 ký tự.",
+        type: "textarea",
+        publishRequired: true,
+        warning: {
+          recommendedMax: 160,
+          hardMax: 170,
+          counterDataAttribute: "data-meta-description-count",
+        },
+      },
+    ],
+  },
+  {
+    title: "Hero copy",
+    description: "Nội dung chính ở đầu trang public. Giữ ngắn, rõ và đúng mục tiêu từng trang.",
+    fields: [
+      {
+        name: "heroEyebrow",
+        label: "Eyebrow hero",
+        help: "Dòng ngắn phía trên tiêu đề hero, tối đa 120 ký tự.",
+      },
+      {
+        name: "heroTitle",
+        label: "Tiêu đề hero",
+        help: "Tiêu đề chính của trang, tối đa 180 ký tự.",
+        publishRequired: true,
+      },
+      {
+        name: "heroDescription",
+        label: "Mô tả hero",
+        help: "Đoạn mô tả hỗ trợ tiêu đề hero, tối đa 500 ký tự.",
+        type: "textarea",
+      },
+    ],
+  },
+  {
+    title: "CTA",
+    description: "Mỗi CTA cần có cả nhãn và URL. URL chỉ nhận internal path/hash hoặc http(s).",
+    fields: [
+      {
+        name: "primaryCtaLabel",
+        label: "Nút chính",
+        help: "Nhãn CTA chính, tối đa 80 ký tự.",
+      },
+      {
+        name: "primaryCtaHref",
+        label: "URL nút chính",
+        help: "Ví dụ: /lien-he, /giai-phap#bang-gia, #bang-gia hoặc URL http(s).",
+        type: "url",
+      },
+      {
+        name: "secondaryCtaLabel",
+        label: "Nút phụ",
+        help: "Nhãn CTA phụ, tối đa 80 ký tự.",
+      },
+      {
+        name: "secondaryCtaHref",
+        label: "URL nút phụ",
+        help: "Để trống cả nhãn và URL nếu trang chưa cần CTA phụ.",
+        type: "url",
+      },
+    ],
+  },
+  {
+    title: "Hero media",
+    description: "Dùng URL/reference thủ công hoặc chọn ảnh có sẵn từ Media Library.",
+    fields: [
+      {
+        name: "heroMediaRef",
+        label: "Hero media",
+        help: "Cho phép SVG, PNG, WebP, JPG, JPEG hoặc AVIF. Để trống nếu chưa có media chính thức.",
+      },
+    ],
+  },
+];
+---
+
+<AdminPanel as="section" labelledBy="page-seo-hero-title" spacious>
+  <div class="mb-6 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+    <div>
+      <p class="text-sm font-semibold text-skyline-700">Admin / Editor</p>
+      <h2 id="page-seo-hero-title" class="mt-1 text-lg font-semibold text-ink-900">
+        SEO và hero
+      </h2>
+      <p class="mt-2 max-w-3xl text-sm leading-6 text-ink-700">
+        Lưu bản nháp SEO, hero, CTA và media reference cho trang cố định. Public website chưa thay đổi cho đến story publish.
+      </p>
+    </div>
+    <p
+      class="admin-status-badge admin-status-badge-warning self-start"
+      data-page-seo-hero-dirty-indicator
+      hidden
+    >
+      Có thay đổi chưa lưu.
+    </p>
+  </div>
+
+  {
+    successMessage && (
+      <AdminInlineMessage variant="success" class="mb-4">
+        {successMessage}
+      </AdminInlineMessage>
+    )
+  }
+
+  {
+    formError && (
+      <AdminInlineMessage variant="danger" class="mb-4">
+        {formError}
+      </AdminInlineMessage>
+    )
+  }
+
+  <form
+    method="POST"
+    action={actions.content.updatePageSeoHeroDraft}
+    class="space-y-6"
+    data-page-seo-hero-form
+    data-initial-snapshot={getFormSnapshot(baselineValues)}
+    novalidate
+  >
+    <input type="hidden" name="pageSlug" value={values.pageSlug} />
+
+    {
+      sections.map((section) => (
+        <section class="border-t border-ink-900/10 pt-6 first:border-t-0 first:pt-0">
+          <div class="mb-4">
+            <h3 class="text-base font-semibold text-ink-900">{section.title}</h3>
+            <p class="mt-1 text-sm leading-6 text-ink-700">{section.description}</p>
+          </div>
+
+          <div class="grid gap-4 lg:grid-cols-2">
+            {
+              section.fields.map((field) => {
+                const error = errorFor(field.name);
+                const fieldId = `page-seo-hero-${field.name}`;
+                const helpId = `${fieldId}-help`;
+                const errorId = `${fieldId}-error`;
+                const counterId = field.warning ? `${fieldId}-counter` : undefined;
+                const describedBy = [
+                  helpId,
+                  counterId,
+                  error ? errorId : undefined,
+                ].filter(Boolean).join(" ");
+                const isLongField =
+                  field.type === "textarea" ||
+                  field.name === "heroMediaRef";
+                const counterAttributes = field.warning
+                  ? {
+                      "data-field-input": field.name,
+                      "data-recommended-max": String(field.warning.recommendedMax),
+                      "data-hard-max": String(field.warning.hardMax),
+                    }
+                  : {};
+
+                return (
+                  <div class={isLongField ? "lg:col-span-2" : ""}>
+                    <label for={fieldId} class="mb-2 flex items-center gap-2 text-sm font-medium text-ink-900">
+                      <span>{field.label}</span>
+                      <span class={`admin-status-badge ${field.publishRequired ? "admin-status-badge-info" : "admin-status-badge-neutral"}`}>
+                        {field.publishRequired ? "Bắt buộc khi publish" : "Tùy chọn"}
+                      </span>
+                    </label>
+                    {
+                      field.type === "textarea" ? (
+                        <textarea
+                          id={fieldId}
+                          class="form-field min-h-28"
+                          name={field.name}
+                          aria-invalid={Boolean(error) ? "true" : undefined}
+                          aria-describedby={describedBy}
+                          {...counterAttributes}
+                        >{values[field.name]}</textarea>
+                      ) : (
+                        <>
+                          <input
+                            id={fieldId}
+                            class="form-field"
+                            type={field.type ?? "text"}
+                            name={field.name}
+                            value={values[field.name]}
+                            aria-invalid={Boolean(error) ? "true" : undefined}
+                            aria-describedby={describedBy}
+                            {...counterAttributes}
+                          />
+                          {field.name === "heroMediaRef" && (
+                            <MediaPickerDialog
+                              items={mediaPickerItems}
+                              targetInputId={fieldId}
+                              targetFieldName="heroMediaRef"
+                              allowedMediaKinds={["image"]}
+                              allowedExtensions={HERO_IMAGE_MEDIA_EXTENSIONS}
+                            />
+                          )}
+                        </>
+                      )
+                    }
+                    <p id={helpId} class="admin-field-help">
+                      {field.help}
+                    </p>
+                    {
+                      field.warning && (
+                        <p id={counterId} class="admin-field-message text-ink-500" {...{ [field.warning.counterDataAttribute]: "" }}>
+                          0/{field.warning.hardMax} ký tự.
+                        </p>
+                      )
+                    }
+                    {
+                      error && (
+                        <p id={errorId} class="admin-field-message admin-field-message-error">
+                          {error}
+                        </p>
+                      )
+                    }
+                  </div>
+                );
+              })
+            }
+          </div>
+        </section>
+      ))
+    }
+
+    <div class="flex flex-col gap-3 border-t border-ink-900/10 pt-6 sm:flex-row sm:items-center">
+      <button type="submit" class="focus-ring admin-button-primary">
+        Lưu nháp SEO và hero
+      </button>
+      <p class="text-sm leading-6 text-ink-700">
+        Lưu bản nháp cho trang này; public website vẫn dùng nội dung đã publish hoặc hardcoded hiện tại.
+      </p>
+    </div>
+  </form>
+
+  <script is:inline>
+    const pageSeoHeroForm = document.querySelector("[data-page-seo-hero-form]");
+    const pageSeoHeroDirtyIndicator = document.querySelector("[data-page-seo-hero-dirty-indicator]");
+
+    if (
+      pageSeoHeroForm instanceof HTMLFormElement &&
+      pageSeoHeroDirtyIndicator instanceof HTMLElement
+    ) {
+      const counters = Array.from(
+        pageSeoHeroForm.querySelectorAll("[data-field-input]"),
+      );
+      const getSnapshot = () =>
+        new URLSearchParams(new FormData(pageSeoHeroForm)).toString();
+      const initialSnapshot = pageSeoHeroForm.dataset.initialSnapshot ?? getSnapshot();
+      let isSubmitting = false;
+
+      const updateDirtyState = () => {
+        const isDirty = getSnapshot() !== initialSnapshot;
+        pageSeoHeroDirtyIndicator.hidden = !isDirty;
+        pageSeoHeroForm.dataset.dirty = isDirty ? "true" : "false";
+      };
+
+      const updateCounter = (input) => {
+        if (!(input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement)) {
+          return;
+        }
+
+        const fieldName = input.dataset.fieldInput;
+        const counter = fieldName
+          ? pageSeoHeroForm.querySelector(`[data-${fieldName === "seoTitle" ? "seo-title" : "meta-description"}-count]`)
+          : null;
+        const recommendedMax = Number(input.dataset.recommendedMax ?? 0);
+        const hardMax = Number(input.dataset.hardMax ?? 0);
+        const count = input.value.length;
+
+        if (!(counter instanceof HTMLElement) || !hardMax) {
+          return;
+        }
+
+        counter.textContent =
+          count > recommendedMax
+            ? `${count}/${hardMax} ký tự. Đã vượt khuyến nghị ${recommendedMax} ký tự.`
+            : `${count}/${hardMax} ký tự.`;
+        counter.classList.toggle("admin-field-message-error", count > hardMax);
+        counter.classList.toggle("text-ink-500", count <= recommendedMax);
+        counter.classList.toggle("text-warning-700", count > recommendedMax && count <= hardMax);
+      };
+
+      counters.forEach((input) => updateCounter(input));
+      pageSeoHeroForm.addEventListener("input", (event) => {
+        updateDirtyState();
+        updateCounter(event.target);
+      });
+      pageSeoHeroForm.addEventListener("change", updateDirtyState);
+      pageSeoHeroForm.addEventListener("submit", () => {
+        isSubmitting = true;
+      });
+      window.addEventListener("beforeunload", (event) => {
+        if (isSubmitting || pageSeoHeroForm.dataset.dirty !== "true") {
+          return;
+        }
+
+        event.preventDefault();
+      });
+      updateDirtyState();
+    }
+  </script>
+</AdminPanel>

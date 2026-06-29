@@ -1,0 +1,34 @@
+---
+type HeadingLevel = "h1" | "h2" | "h3";
+
+interface Props {
+  eyebrow?: string;
+  title: string;
+  description?: string;
+  titleId?: string;
+  level?: HeadingLevel;
+  class?: string;
+}
+
+const {
+  eyebrow,
+  title,
+  description,
+  titleId,
+  level = "h2",
+  class: className = "",
+} = Astro.props as Props;
+const Heading = level;
+---
+
+<div class={className}>
+  {eyebrow && <p class="admin-page-eyebrow">{eyebrow}</p>}
+  <Heading id={titleId} class="admin-page-title">{title}</Heading>
+  {
+    description && (
+      <p class="admin-page-description">
+        {description}
+      </p>
+    )
+  }
+</div>

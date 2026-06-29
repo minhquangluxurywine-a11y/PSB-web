@@ -1,0 +1,225 @@
+---
+import { CircleCheck, Lightbulb, Rocket, ShieldCheck, Users } from "@lucide/astro";
+import ActionLink from "@components/ActionLink.astro";
+import ImagePlaceholder from "@components/ImagePlaceholder.astro";
+import PageHero from "@components/PageHero.astro";
+import SectionHeader from "@components/SectionHeader.astro";
+import BaseLayout from "@layouts/BaseLayout.astro";
+import { team, timeline } from "@data/content";
+import { getPublishedFixedPageContent } from "@server/content/public";
+import {
+  getPublishedTeamMembers,
+  getPublishedTimelineMilestones,
+} from "@server/team-timeline/public";
+
+const pageContent = await getPublishedFixedPageContent("gioi-thieu");
+const [publishedTeamMembers, publishedTimelineMilestones] = await Promise.all([
+  getPublishedTeamMembers(),
+  getPublishedTimelineMilestones(),
+]);
+const hero = pageContent!.seoHero;
+const section = (key: string) => pageContent!.sectionsByKey.get(key);
+const hasSection = (key: string) => pageContent!.sectionsByKey.has(key);
+const sectionField = (key: string, fieldKey: string, fallback = "") =>
+  section(key)?.fields[fieldKey]?.trim() || fallback;
+const sectionItems = (key: string) => section(key)?.items ?? [];
+const coreValueFallbacks = [
+  { title: "Hiểu khách hàng", text: "Mỗi giải pháp bắt đầu từ nhu cầu thực tế.", icon: Users },
+  { title: "Đơn giản", text: "Tập trung vào giá trị tạo ra.", icon: CircleCheck },
+  { title: "Đồng hành", text: "Không chỉ bàn giao website.", icon: ShieldCheck },
+  { title: "Đổi mới", text: "Ứng dụng AI và công nghệ hiện đại.", icon: Lightbulb },
+];
+const coreValueCards = sectionItems("core-values").length > 0
+  ? sectionItems("core-values").map((item, index) => ({
+      title: item.fields.title || coreValueFallbacks[index]?.title || item.id,
+      text: item.fields.description || coreValueFallbacks[index]?.text || "",
+      icon: coreValueFallbacks[index]?.icon ?? CircleCheck,
+    }))
+  : coreValueFallbacks;
+const fallbackTeamCards = sectionItems("team").length > 0
+  ? sectionItems("team").map((item, index) => ({
+      name: item.fields.title || team[index]?.name || item.id,
+      role: item.fields.description || team[index]?.role || "",
+      expertise: team[index]?.expertise ?? [],
+      description: "",
+      imageRef: "",
+      caption: team[index]?.caption || `Placeholder: ảnh ${item.fields.title || item.id}`,
+    }))
+  : team.map((member) => ({
+      ...member,
+      description: "",
+      imageRef: "",
+    }));
+const fallbackTimelineCards = sectionItems("timeline").length > 0
+  ? sectionItems("timeline").map((item, index) => ({
+      year: item.fields.title || timeline[index]?.year || item.id,
+      title: item.fields.description || timeline[index]?.title || "",
+      description: "",
+    }))
+  : timeline.map((item) => ({
+      ...item,
+      description: "",
+    }));
+const teamCards = publishedTeamMembers.source === "published"
+  ? publishedTeamMembers.items.map((member) => ({
+      name: member.name,
+      role: member.roleTitle,
+      expertise: member.expertise,
+      caption: member.shortDescription || `Placeholder: anh ${member.name}`,
+      description: member.shortDescription,
+      imageRef: member.imageRef,
+    }))
+  : fallbackTeamCards;
+const timelineCards = publishedTimelineMilestones.source === "published"
+  ? publishedTimelineMilestones.items.map((item) => ({
+      year: item.periodLabel,
+      title: item.title,
+      description: item.description,
+    }))
+  : fallbackTimelineCards;
+const shouldRenderTeam = hasSection("team") && teamCards.length > 0;
+const shouldRenderTimeline = hasSection("timeline") && timelineCards.length > 0;
+---
+
+<BaseLayout title={hero.seoTitle} description={hero.metaDescription}>
+  <PageHero
+    eyebrow={hero.heroEyebrow}
+    title={hero.heroTitle}
+    description={hero.heroDescription}
+    primaryHref={hero.primaryCtaHref}
+    primaryLabel={hero.primaryCtaLabel}
+    secondaryHref={hero.secondaryCtaHref}
+    secondaryLabel={hero.secondaryCtaLabel}
+    imageSrc={hero.heroMediaRef || undefined}
+    imageCaption="Placeholder: Founder tư vấn khách hàng hoặc đội ngũ PSB làm việc trên laptop"
+  />
+
+  {hasSection("story") && (
+  <section class="section-tight bg-white">
+    <div class="container-page grid gap-10 lg:grid-cols-2 lg:items-center">
+      <ImagePlaceholder caption="Placeholder: Founder làm việc cùng khách hàng" class="min-h-[26rem]" />
+      <div>
+        <SectionHeader eyebrow="Câu chuyện PSB" title={sectionField("story", "title", "PSB bắt đầu từ một câu hỏi")} />
+        <p class="mt-6 text-lg font-semibold leading-8 text-ink-900">{sectionField("story", "description", "Tại sao nhiều người rất giỏi nhưng khách hàng lại không biết đến họ?")}</p>
+        <p class="mt-4 leading-8 text-ink-500">Chúng tôi nhận thấy rất nhiều môi giới bất động sản, kế toán, luật sư và chuyên gia có năng lực nhưng chưa có một hệ thống giúp họ thể hiện giá trị của mình trên môi trường số. PSB ra đời để giải quyết vấn đề đó.</p>
+      </div>
+    </div>
+  </section>
+  )}
+
+  {hasSection("philosophy") && (
+  <section class="section-band bg-ink-900 text-white">
+    <div class="container-page text-center">
+      <p class="mb-4 text-sm font-bold uppercase tracking-[0.16em] text-honey-200">Triết lý</p>
+      <h2 class="mx-auto max-w-4xl text-balance text-3xl font-black leading-tight md:text-5xl">{sectionField("philosophy", "title", "Chúng tôi không bán Website. Chúng tôi xây dựng tài sản thương hiệu cá nhân")}</h2>
+      <div class="mt-10 grid gap-5 md:grid-cols-3">
+        {[
+          { title: "Uy tín", text: "Khách hàng tin tưởng hơn.", icon: ShieldCheck },
+          { title: "Cơ hội", text: "Thu hút nhiều khách hàng hơn.", icon: Users },
+          { title: "Tăng trưởng", text: "Phát triển thương hiệu dài hạn.", icon: Rocket },
+        ].map(({ title, text, icon: Icon }) => (
+          <article class="rounded-[8px] border border-white/12 bg-white/8 p-6">
+            <Icon class="mx-auto text-honey-200" size={30} />
+            <h3 class="mt-4 text-xl font-extrabold">{title}</h3>
+            <p class="mt-2 text-white/72">{text}</p>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+  )}
+
+  {hasSection("core-values") && (
+  <section class="section-tight">
+    <div class="container-page">
+      <SectionHeader eyebrow="Giá trị cốt lõi" title={sectionField("core-values", "title", "Đơn giản, thực tế và đồng hành lâu dài")} />
+      <div class="mt-8 grid gap-5 md:grid-cols-2 lg:grid-cols-4">
+        {coreValueCards.map(({ title, text, icon: Icon }) => (
+          <article class="rounded-[8px] border border-ink-900/10 bg-white p-5 shadow-sm">
+            <Icon class="text-honey-600" size={28} />
+            <h3 class="mt-5 text-xl font-extrabold text-ink-900">{title}</h3>
+            <p class="mt-3 text-sm leading-6 text-ink-500">{text}</p>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+  )}
+
+  {hasSection("vision") && (
+  <section class="section-band bg-white">
+    <div class="container-page grid gap-10 lg:grid-cols-[1fr_0.9fr] lg:items-center">
+      <div>
+        <SectionHeader eyebrow="Tầm nhìn" title={sectionField("vision", "title", "Trở thành đơn vị hàng đầu về Website & Personal Branding System dành cho chuyên gia tại Việt Nam")} description={sectionField("vision", "description")} />
+        <div class="mt-6 grid gap-3">
+          {["Đồng hành cùng 1.000+ chuyên gia.", "Xây dựng hàng trăm thương hiệu cá nhân thành công.", "Giúp khách hàng tạo ra nhiều cơ hội kinh doanh hơn."].map((item) => (
+            <p class="flex gap-3 font-semibold leading-7 text-ink-700"><CircleCheck class="mt-1 shrink-0 text-mint-600" size={18} />{item}</p>
+          ))}
+        </div>
+      </div>
+      <ImagePlaceholder caption="Placeholder: ảnh thành phố hoặc công nghệ cho tầm nhìn PSB" class="min-h-[24rem]" />
+    </div>
+  </section>
+  )}
+
+  {shouldRenderTeam && (
+  <section class="section-tight">
+    <div class="container-page">
+      <SectionHeader eyebrow="Đội ngũ" title={sectionField("team", "title", "Những người trực tiếp xây dựng và đồng hành cùng khách hàng")} />
+      <div class="mt-8 grid gap-5 md:grid-cols-2">
+        {teamCards.map((member) => (
+          <article class="rounded-[8px] border border-ink-900/10 bg-white p-5 shadow-sm">
+            {member.imageRef ? (
+              <img
+                src={member.imageRef}
+                alt={member.name}
+                class="h-72 w-full rounded-[8px] object-cover"
+                loading="lazy"
+              />
+            ) : (
+              <ImagePlaceholder caption={member.caption} class="min-h-[18rem]" />
+            )}
+            <h3 class="mt-5 text-2xl font-black text-ink-900">{member.name}</h3>
+            <p class="mt-1 font-semibold text-honey-600">{member.role}</p>
+            {member.description && <p class="mt-3 text-sm leading-6 text-ink-500">{member.description}</p>}
+            <div class="mt-4 flex flex-wrap gap-2">
+              {member.expertise.map((item) => <span class="rounded-full bg-honey-100 px-3 py-1 text-xs font-bold text-ink-700">{item}</span>)}
+            </div>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+  )}
+
+  {shouldRenderTimeline && (
+  <section class="section-tight bg-white">
+    <div class="container-page">
+      <SectionHeader eyebrow="Hành trình phát triển" title={sectionField("timeline", "title", "PSB có định hướng dài hạn và từng cột mốc rõ ràng")} />
+      <div class="mt-8 grid gap-4 md:grid-cols-4">
+        {timelineCards.map((item) => (
+          <article class="rounded-[8px] border border-ink-900/10 bg-honey-50 p-5">
+            <p class="text-3xl font-black text-honey-600">{item.year}</p>
+            <h3 class="mt-3 font-extrabold text-ink-900">{item.title}</h3>
+            {item.description && <p class="mt-3 text-sm leading-6 text-ink-600">{item.description}</p>}
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+  )}
+
+  {hasSection("final-cta") && (
+  <section class="section-band bg-ink-900 text-white">
+    <div class="container-page text-center">
+      <h2 class="mx-auto max-w-3xl text-balance text-3xl font-black leading-tight md:text-5xl">{sectionField("final-cta", "title", "Mỗi chuyên gia đều xứng đáng có một thương hiệu cá nhân chuyên nghiệp")}</h2>
+      <p class="mx-auto mt-5 max-w-2xl text-lg leading-8 text-white/72">{sectionField("final-cta", "description", "PSB sẵn sàng đồng hành cùng bạn trên hành trình đó.")}</p>
+      <div class="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+        <ActionLink href="/website-mau" variant="secondary">Xem Website Mẫu</ActionLink>
+        <ActionLink href={sectionField("final-cta", "primaryCtaHref", "/lien-he")} variant="outline" class="border-white/20 bg-white/8 text-white hover:bg-white/15">{sectionField("final-cta", "primaryCtaLabel", "Đăng ký tư vấn")}</ActionLink>
+      </div>
+    </div>
+  </section>
+  )}
+</BaseLayout>
+

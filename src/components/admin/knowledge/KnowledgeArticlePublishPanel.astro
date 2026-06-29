@@ -1,0 +1,105 @@
+---
+import { actions } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import AdminStatusBadge from "@components/admin/common/AdminStatusBadge.astro";
+import type {
+  KnowledgeArticleListItem,
+  PublishKnowledgeArticleResult,
+} from "@server/knowledge/knowledge.types";
+
+interface Props {
+  item: KnowledgeArticleListItem | null;
+  publishResult?: PublishKnowledgeArticleResult;
+  formError?: string;
+}
+
+const { item, publishResult, formError } = Astro.props as Props;
+const feedback = publishResult?.message ?? publishResult?.formError ?? formError;
+const feedbackVariant = publishResult?.success ? "success" : "danger";
+const publisherLabel =
+  item?.publishedByName?.trim() ||
+  item?.publishedByEmail?.trim() ||
+  item?.publishedByUserId ||
+  "Not published";
+---
+
+<AdminPanel as="section" labelledBy="knowledge-article-publish-title">
+  <div class="flex flex-col gap-4">
+    <div>
+      <h2 id="knowledge-article-publish-title" class="text-base font-semibold text-ink-900">
+        Preview & publish
+      </h2>
+      <p class="mt-1 text-sm leading-6 text-ink-700">
+        Preview and publish use the last saved draft. Save changes before publishing.
+      </p>
+    </div>
+
+    <div class="flex flex-wrap gap-2">
+      <AdminStatusBadge variant={item?.statusVariant ?? "neutral"}>
+        {item?.statusLabel ?? "Unsaved"}
+      </AdminStatusBadge>
+      {item?.publishedAt && (
+        <AdminStatusBadge variant="success">
+          Published {item.publishedAtLabel}
+        </AdminStatusBadge>
+      )}
+    </div>
+
+    <dl class="grid gap-3 text-sm text-ink-700">
+      <div>
+        <dt class="font-semibold text-ink-900">Published by</dt>
+        <dd>{publisherLabel}</dd>
+      </div>
+      <div>
+        <dt class="font-semibold text-ink-900">Public path</dt>
+        <dd>{item ? `/kien-thuc/${item.slug}` : "Save draft first"}</dd>
+      </div>
+    </dl>
+
+    {feedback && (
+      <AdminInlineMessage variant={feedbackVariant}>
+        {feedback}
+      </AdminInlineMessage>
+    )}
+
+    {publishResult && !publishResult.success && publishResult.blockers && (
+      <ul class="grid gap-2 rounded-[8px] border border-amber-200 bg-amber-50 p-3 text-sm text-ink-700">
+        {publishResult.blockers.map((blocker) => (
+          <li>
+            <strong>{blocker.label}:</strong> {blocker.message}{" "}
+            <span class="text-ink-500">({blocker.publicPath})</span>
+          </li>
+        ))}
+      </ul>
+    )}
+
+    <div class="grid gap-3">
+      {item ? (
+        <a
+          class="focus-ring admin-button-secondary text-center"
+          href={`/admin/preview/knowledge/${item.id}`}
+        >
+          Preview saved draft
+        </a>
+      ) : (
+        <span class="admin-button-secondary text-center opacity-60" aria-disabled="true">
+          Save draft to preview
+        </span>
+      )}
+
+      <form method="POST" action={actions.knowledge.publishKnowledgeArticle}>
+        <input type="hidden" name="_knowledgeArticleAction" value="publish" />
+        {item && <input type="hidden" name="id" value={item.id} />}
+        <button
+          type="submit"
+          class="focus-ring admin-button-primary w-full"
+          disabled={!item}
+        >
+          Publish article
+        </button>
+      </form>
+    </div>
+  </div>
+</AdminPanel>

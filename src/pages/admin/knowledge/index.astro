@@ -1,0 +1,302 @@
+---
+import { actions, isInputError } from "astro:actions";
+
+import AdminPageHeader from "@components/admin/common/AdminPageHeader.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import AdminStatusBadge from "@components/admin/common/AdminStatusBadge.astro";
+import KnowledgeFeaturedArticleForm from "@components/admin/knowledge/KnowledgeFeaturedArticleForm.astro";
+import KnowledgeArticleList from "@components/admin/knowledge/KnowledgeArticleList.astro";
+import AdminShell from "@components/admin/layout/AdminShell.astro";
+import { requireRole } from "@server/auth/guards";
+import { CONTENT_ADMIN_ROLES } from "@server/auth/permissions";
+import {
+  getFeaturedKnowledgeArticleAdminModel,
+  getKnowledgeArticleAdminListPage,
+  getKnowledgeArticleStatusFilter,
+  getKnowledgeCategoryOptions,
+  type KnowledgeArticleStatusFilter,
+} from "@server/knowledge/queries";
+import type {
+  KnowledgeFeaturedArticleSlotValues,
+  SaveFeaturedKnowledgeArticlesResult,
+} from "@server/knowledge/knowledge.types";
+
+export const prerender = false;
+
+const statusFilters = [
+  { value: "all", label: "All" },
+  { value: "draft", label: "Draft" },
+  { value: "published", label: "Published" },
+  { value: "hidden", label: "Hidden" },
+  { value: "archived", label: "Archived" },
+] as const satisfies readonly { value: KnowledgeArticleStatusFilter; label: string }[];
+
+function normalizePageParam(value: string | null) {
+  const parsed = Number(value);
+
+  return Number.isFinite(parsed) ? Math.max(1, Math.trunc(parsed)) : 1;
+}
+
+function buildListHref({
+  status,
+  categoryId,
+  search,
+  page,
+}: {
+  status: KnowledgeArticleStatusFilter;
+  categoryId: string;
+  search: string;
+  page: number;
+}) {
+  const params = new URLSearchParams();
+
+  if (status !== "all") {
+    params.set("status", status);
+  }
+
+  if (categoryId) {
+    params.set("categoryId", categoryId);
+  }
+
+  if (search) {
+    params.set("search", search);
+  }
+
+  if (page > 1) {
+    params.set("page", String(page));
+  }
+
+  const query = params.toString();
+
+  return query ? `/admin/knowledge?${query}` : "/admin/knowledge";
+}
+
+function formString(formData: FormData, field: string) {
+  return formData.has(field) ? String(formData.get(field)) : "";
+}
+
+function getSubmittedFeaturedValues(
+  formData: FormData,
+): KnowledgeFeaturedArticleSlotValues {
+  return {
+    slot1ArticleId: formString(formData, "slot1ArticleId").trim() || undefined,
+    slot2ArticleId: formString(formData, "slot2ArticleId").trim() || undefined,
+    slot3ArticleId: formString(formData, "slot3ArticleId").trim() || undefined,
+  };
+}
+
+const session = await requireRole(CONTENT_ADMIN_ROLES, Astro.request.headers);
+const submittedFormData =
+  Astro.request.method === "POST" ? await Astro.request.clone().formData() : null;
+const submittedAction = submittedFormData
+  ? formString(submittedFormData, "_knowledgeFeaturedAction")
+  : "";
+const submittedFeaturedValues =
+  submittedFormData && submittedAction === "save-featured"
+    ? getSubmittedFeaturedValues(submittedFormData)
+    : null;
+const featuredActionResult = Astro.getActionResult(
+  actions.knowledge.saveFeaturedKnowledgeArticles,
+);
+const featuredInputError = isInputError(featuredActionResult?.error)
+  ? featuredActionResult.error
+  : null;
+const featuredInputErrors = featuredInputError?.fields ?? {};
+const featuredData = featuredActionResult?.data;
+const featuredDataForForm: SaveFeaturedKnowledgeArticlesResult | undefined =
+  featuredData && !featuredData.success && submittedFeaturedValues
+    ? { ...featuredData, values: submittedFeaturedValues }
+    : featuredData;
+const featuredActionFormError =
+  featuredActionResult?.error && !featuredInputError
+    ? "Cannot save featured knowledge articles right now."
+    : undefined;
+const featuredInputErrorResult: SaveFeaturedKnowledgeArticlesResult | undefined =
+  submittedFeaturedValues && featuredInputError
+    ? {
+        success: false,
+        values: submittedFeaturedValues,
+        formError: "Check the featured article slots.",
+      }
+    : undefined;
+const featuredActionErrorResult: SaveFeaturedKnowledgeArticlesResult | undefined =
+  submittedFeaturedValues && featuredActionFormError
+    ? {
+        success: false,
+        values: submittedFeaturedValues,
+        formError: featuredActionFormError,
+      }
+    : undefined;
+const effectiveFeaturedResult =
+  featuredDataForForm ?? featuredInputErrorResult ?? featuredActionErrorResult;
+const status = getKnowledgeArticleStatusFilter(Astro.url.searchParams.get("status"));
+const categoryId = Astro.url.searchParams.get("categoryId")?.trim() ?? "";
+const search = Astro.url.searchParams.get("search")?.trim() ?? "";
+const page = normalizePageParam(Astro.url.searchParams.get("page"));
+const featuredModel = await getFeaturedKnowledgeArticleAdminModel();
+const categoryOptions = await getKnowledgeCategoryOptions();
+const articlePage = await getKnowledgeArticleAdminListPage({
+  status,
+  categoryId,
+  search,
+  page,
+});
+const activeFilterParts = [
+  status === "all"
+    ? ""
+    : statusFilters.find((filter) => filter.value === status)?.label,
+  categoryId
+    ? categoryOptions.find((category) => category.id === categoryId)?.name ?? "Selected category"
+    : "",
+  search ? `search "${search}"` : "",
+].filter(Boolean);
+const activeFilterLabel = activeFilterParts.join(", ") || "All";
+const hasActiveFilters = activeFilterParts.length > 0;
+const previousPageHref = buildListHref({
+  status,
+  categoryId,
+  search,
+  page: Math.max(1, articlePage.page - 1),
+});
+const nextPageHref = buildListHref({
+  status,
+  categoryId,
+  search,
+  page: articlePage.page + 1,
+});
+const draftCount = articlePage.items.filter((item) => item.status === "draft").length;
+const publishedCount = articlePage.items.filter((item) => item.status === "published").length;
+const hiddenCount = articlePage.items.filter((item) => item.status === "hidden").length;
+const archivedCount = articlePage.items.filter((item) => item.status === "archived").length;
+const featuredValues = effectiveFeaturedResult
+  ? effectiveFeaturedResult.values
+  : featuredModel.values;
+const featuredFormError =
+  effectiveFeaturedResult && !effectiveFeaturedResult.success
+    ? effectiveFeaturedResult.formError
+    : featuredActionFormError;
+---
+
+<AdminShell session={session} title="Knowledge" currentPath={Astro.url.pathname}>
+  <div class="space-y-6">
+    <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+      <AdminPageHeader
+        eyebrow="Knowledge"
+        title="Knowledge articles"
+        description="Create, preview and publish Knowledge articles for public surfaces."
+        level="h1"
+      />
+      <div class="flex flex-wrap gap-2">
+        <a href="/admin/knowledge/new" class="focus-ring admin-button-primary">
+          New article
+        </a>
+        <a href="/admin/knowledge/categories" class="focus-ring admin-button-secondary">
+          Manage categories
+        </a>
+      </div>
+    </div>
+
+    <AdminPanel as="section" labelledBy="knowledge-article-summary-title">
+      <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <div>
+          <h2 id="knowledge-article-summary-title" class="text-base font-semibold text-ink-900">
+            Draft workflow
+          </h2>
+          <p class="mt-1 text-sm leading-6 text-ink-700">
+            Article rows stay private until publish writes the public snapshot.
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <AdminStatusBadge variant="info">{draftCount} draft</AdminStatusBadge>
+          <AdminStatusBadge variant="success">{publishedCount} published</AdminStatusBadge>
+          <AdminStatusBadge variant="warning">{hiddenCount} hidden</AdminStatusBadge>
+          <AdminStatusBadge variant="neutral">{archivedCount} archived</AdminStatusBadge>
+          <AdminStatusBadge variant="success">{categoryOptions.length} category options</AdminStatusBadge>
+        </div>
+      </div>
+    </AdminPanel>
+
+    <KnowledgeFeaturedArticleForm
+      model={featuredModel}
+      values={featuredValues}
+      result={effectiveFeaturedResult}
+      fieldErrors={effectiveFeaturedResult && !effectiveFeaturedResult.success ? effectiveFeaturedResult.fieldErrors : {}}
+      inputErrors={featuredInputErrors}
+      formError={featuredFormError}
+    />
+
+    <AdminPanel as="section" labelledBy="knowledge-article-filters-title">
+      <form class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_14rem_14rem_auto]" method="GET">
+        <div>
+          <h2 id="knowledge-article-filters-title" class="text-base font-semibold text-ink-900">
+            Filter articles
+          </h2>
+          <label for="knowledge-article-search" class="mt-4 block text-sm font-medium text-ink-900">
+            Search
+          </label>
+          <input
+            id="knowledge-article-search"
+            class="form-field mt-2"
+            type="search"
+            name="search"
+            value={search}
+          />
+        </div>
+        <div>
+          <label for="knowledge-article-status-filter" class="block text-sm font-medium text-ink-900">
+            Status
+          </label>
+          <select
+            id="knowledge-article-status-filter"
+            class="form-field mt-2"
+            name="status"
+          >
+            {statusFilters.map((filter) => (
+              <option value={filter.value} selected={status === filter.value}>
+                {filter.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label for="knowledge-article-category-filter" class="block text-sm font-medium text-ink-900">
+            Category
+          </label>
+          <select
+            id="knowledge-article-category-filter"
+            class="form-field mt-2"
+            name="categoryId"
+          >
+            <option value="" selected={!categoryId}>All categories</option>
+            {categoryOptions.map((category) => (
+              <option value={category.id} selected={category.id === categoryId}>
+                {category.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div class="flex flex-col gap-2 self-end">
+          <button type="submit" class="focus-ring admin-button-primary">
+            Apply
+          </button>
+          <a href="/admin/knowledge" class="focus-ring admin-button-secondary text-center">
+            Reset
+          </a>
+        </div>
+      </form>
+    </AdminPanel>
+
+    <KnowledgeArticleList
+      articles={articlePage.items}
+      isFiltered={hasActiveFilters}
+      activeFilterLabel={activeFilterLabel}
+      page={articlePage.page}
+      totalCount={articlePage.totalCount}
+      hasPreviousPage={articlePage.hasPreviousPage}
+      hasNextPage={articlePage.hasNextPage}
+      previousPageHref={previousPageHref}
+      nextPageHref={nextPageHref}
+      resetHref="/admin/knowledge"
+    />
+  </div>
+</AdminShell>

@@ -1,0 +1,231 @@
+---
+import AdminEmptyState from "@components/admin/common/AdminEmptyState.astro";
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import AdminStatusBadge from "@components/admin/common/AdminStatusBadge.astro";
+import type {
+  ArchiveSampleWebsiteResult,
+  PublishSampleWebsiteResult,
+  SampleWebsiteFieldErrors,
+  SampleWebsiteListItem,
+  SaveSampleWebsiteDraftResult,
+} from "@server/samples/samples.types";
+import type { MediaAssetListItem } from "@server/media/media.types";
+import SampleWebsiteForm from "./SampleWebsiteForm.astro";
+import SampleWebsitePreview from "./SampleWebsitePreview.astro";
+import SampleWebsitePublishPanel from "./SampleWebsitePublishPanel.astro";
+
+type InputErrors = Partial<Record<string, string[]>>;
+
+interface Props {
+  samples: SampleWebsiteListItem[];
+  saveResult?: SaveSampleWebsiteDraftResult;
+  saveInputErrors?: InputErrors;
+  publishResult?: PublishSampleWebsiteResult;
+  publishFormError?: string;
+  archiveResult?: ArchiveSampleWebsiteResult;
+  archiveFormError?: string;
+  isFiltered?: boolean;
+  activeFilterLabel?: string;
+  page?: number;
+  hasPreviousPage?: boolean;
+  hasNextPage?: boolean;
+  previousPageHref?: string;
+  nextPageHref?: string;
+  resetHref?: string;
+  mediaPickerItems?: MediaAssetListItem[];
+}
+
+const {
+  samples,
+  saveResult,
+  saveInputErrors = {},
+  publishResult,
+  publishFormError,
+  archiveResult,
+  archiveFormError,
+  isFiltered = false,
+  activeFilterLabel = "selected",
+  page = 1,
+  hasPreviousPage = false,
+  hasNextPage = false,
+  previousPageHref = "/admin/samples",
+  nextPageHref = "/admin/samples",
+  resetHref = "/admin/samples",
+  mediaPickerItems = [],
+} = Astro.props as Props;
+
+const globalActionError =
+  (!publishResult && publishFormError) || (!archiveResult && archiveFormError);
+const publishResultHasVisibleItem = Boolean(
+  publishResult?.draft.id &&
+    samples.some((item) => item.id === publishResult.draft.id),
+);
+const archiveResultHasVisibleItem = Boolean(
+  archiveResult?.values?.id &&
+    samples.some((item) => item.id === archiveResult.values?.id),
+);
+const globalActionFeedback = publishResult && !publishResultHasVisibleItem
+  ? {
+      variant: publishResult.success ? ("success" as const) : ("danger" as const),
+      message: publishResult.message ?? publishResult.formError ?? publishFormError,
+    }
+  : archiveResult && !archiveResultHasVisibleItem
+    ? {
+        variant: archiveResult.success ? ("success" as const) : ("danger" as const),
+        message: archiveResult.message ?? archiveResult.formError ?? archiveFormError,
+      }
+    : globalActionError
+      ? {
+          variant: "danger" as const,
+          message: globalActionError,
+        }
+      : undefined;
+
+function saveResultFor(item: SampleWebsiteListItem) {
+  return saveResult?.values.id === item.id ? saveResult : undefined;
+}
+
+function publishResultFor(item: SampleWebsiteListItem) {
+  return publishResult?.draft.id === item.id ? publishResult : undefined;
+}
+
+function archiveResultFor(item: SampleWebsiteListItem) {
+  return archiveResult?.values?.id === item.id ? archiveResult : undefined;
+}
+---
+
+<AdminPanel as="section" labelledBy="sample-website-list-title" spacious>
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <div>
+      <h2 id="sample-website-list-title" class="text-base font-semibold text-ink-900">
+        Sample websites
+      </h2>
+      <p class="mt-1 text-sm leading-6 text-ink-700">
+        Edit draft content, preview media references and publish the public sample snapshot.
+      </p>
+    </div>
+    <AdminStatusBadge variant="neutral">
+      {samples.length} samples
+    </AdminStatusBadge>
+  </div>
+
+  {
+    globalActionFeedback?.message && (
+      <AdminInlineMessage variant={globalActionFeedback.variant} class="mt-4">
+        {globalActionFeedback.message}
+      </AdminInlineMessage>
+    )
+  }
+
+  {
+    samples.length === 0 ? (
+      <AdminEmptyState>
+        {isFiltered ? (
+          <span>
+            Không có website mẫu phù hợp bộ lọc {activeFilterLabel}.{" "}
+            <a class="font-semibold text-skyline-700 underline" href={resetHref}>
+              Reset
+            </a>
+          </span>
+        ) : (
+          `No sample websites yet. Create the first draft sample above; drafts stay private until publish.`
+        )}
+      </AdminEmptyState>
+    ) : (
+      <div class="mt-6 grid gap-6">
+        {samples.map((item) => {
+          const itemSaveResult = saveResultFor(item);
+          const itemPublishResult = publishResultFor(item);
+          const itemArchiveResult = archiveResultFor(item);
+          const values = itemSaveResult && !itemSaveResult.success
+            ? itemSaveResult.values
+            : item;
+          const fieldErrors: SampleWebsiteFieldErrors =
+            itemSaveResult && !itemSaveResult.success
+              ? itemSaveResult.fieldErrors ?? {}
+              : itemPublishResult && !itemPublishResult.success
+                ? itemPublishResult.fieldErrors ?? {}
+                : {};
+
+          return (
+            <article class="rounded-[8px] border border-ink-900/10 bg-white p-5">
+              <div class="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">
+                    {item.id}
+                  </p>
+                  <h3 class="mt-1 text-xl font-semibold text-ink-900">
+                    {item.name || "Untitled sample"}
+                  </h3>
+                  <p class="mt-1 text-sm text-ink-600">{item.industry || "No industry"}</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  <AdminStatusBadge variant={item.statusVariant}>
+                    {item.statusLabel}
+                  </AdminStatusBadge>
+                  <AdminStatusBadge variant={item.lifecycleVariant}>
+                    {item.lifecycleLabel}
+                  </AdminStatusBadge>
+                </div>
+              </div>
+
+              <div class="grid gap-5 xl:grid-cols-[minmax(0,1fr)_27rem]">
+                <div class="grid gap-5">
+                  <SampleWebsiteForm
+                    values={values}
+                    title="Draft details"
+                    description="Changes stay in admin until this sample is published."
+                    fieldErrors={fieldErrors}
+                    inputErrors={itemSaveResult ? saveInputErrors : {}}
+                    formError={itemSaveResult && !itemSaveResult.success ? itemSaveResult.formError : undefined}
+                    successMessage={itemSaveResult?.success ? itemSaveResult.message : undefined}
+                    mediaPickerItems={mediaPickerItems}
+                  />
+                  <SampleWebsitePreview values={values} />
+                </div>
+                <SampleWebsitePublishPanel
+                  item={item}
+                  publishResult={itemPublishResult}
+                  archiveResult={itemArchiveResult}
+                  formError={
+                    itemPublishResult && !itemPublishResult.success
+                      ? itemPublishResult.formError ?? publishFormError
+                      : itemArchiveResult && !itemArchiveResult.success
+                        ? itemArchiveResult.formError ?? archiveFormError
+                        : undefined
+                  }
+                />
+              </div>
+            </article>
+          );
+        })}
+        {(hasPreviousPage || hasNextPage) && (
+          <nav class="flex flex-col gap-3 border-t border-ink-900/10 pt-5 sm:flex-row sm:items-center sm:justify-between" aria-label="Sample website pages">
+            <p class="text-sm font-semibold text-ink-700">Page {page}</p>
+            <div class="flex flex-wrap gap-2">
+              {hasPreviousPage ? (
+                <a class="focus-ring admin-button-secondary" href={previousPageHref}>
+                  Previous
+                </a>
+              ) : (
+                <span class="admin-button-secondary opacity-50" aria-disabled="true">
+                  Previous
+                </span>
+              )}
+              {hasNextPage ? (
+                <a class="focus-ring admin-button-secondary" href={nextPageHref}>
+                  Next
+                </a>
+              ) : (
+                <span class="admin-button-secondary opacity-50" aria-disabled="true">
+                  Next
+                </span>
+              )}
+            </div>
+          </nav>
+        )}
+      </div>
+    )
+  }
+</AdminPanel>

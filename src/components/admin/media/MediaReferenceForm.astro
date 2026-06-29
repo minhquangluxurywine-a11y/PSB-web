@@ -1,0 +1,159 @@
+---
+import { actions } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import type {
+  MediaReferenceFieldErrors,
+  MediaReferenceFormValues,
+} from "@server/media/media.types";
+
+type InputErrors = Partial<Record<keyof MediaReferenceFormValues, string[]>>;
+
+interface Props {
+  values: MediaReferenceFormValues;
+  fieldErrors?: MediaReferenceFieldErrors;
+  inputErrors?: InputErrors;
+  formError?: string;
+  successMessage?: string;
+}
+
+const {
+  values,
+  fieldErrors = {},
+  inputErrors = {},
+  formError,
+  successMessage,
+} = Astro.props as Props;
+
+function errorFor(field: keyof MediaReferenceFormValues) {
+  return fieldErrors[field] ?? inputErrors[field]?.[0];
+}
+
+const labelError = errorFor("label");
+const referenceError = errorFor("reference");
+const altTextError = errorFor("altText");
+---
+
+<AdminPanel as="section" labelledBy="media-reference-form-title" spacious>
+  <div class="mb-6">
+    <p class="text-sm font-semibold text-skyline-700">Admin và Editor</p>
+    <h2 id="media-reference-form-title" class="mt-1 text-lg font-semibold text-ink-900">
+      Thêm media reference
+    </h2>
+    <p class="mt-2 max-w-3xl text-sm leading-6 text-ink-700">
+      Lưu URL hoặc đường dẫn asset đã có sẵn để các editor dùng lại trong những màn hình nội dung tiếp theo.
+    </p>
+  </div>
+
+  {
+    successMessage && (
+      <AdminInlineMessage variant="success" class="mb-4">
+        {successMessage}
+      </AdminInlineMessage>
+    )
+  }
+
+  {
+    formError && (
+      <AdminInlineMessage variant="danger" class="mb-4">
+        {formError}
+      </AdminInlineMessage>
+    )
+  }
+
+  <form
+    method="POST"
+    action={actions.media.createMediaReference}
+    class="space-y-5"
+    data-media-reference-form
+    novalidate
+  >
+    <div>
+      <label for="media-label" class="mb-2 flex items-center gap-2 text-sm font-medium text-ink-900">
+        <span>Tên tham chiếu</span>
+        <span class="admin-status-badge admin-status-badge-info">Bắt buộc</span>
+      </label>
+      <input
+        id="media-label"
+        class="form-field"
+        type="text"
+        name="label"
+        value={values.label}
+        required
+        aria-invalid={Boolean(labelError) ? "true" : undefined}
+        aria-describedby={labelError ? "media-label-help media-label-error" : "media-label-help"}
+      />
+      <p id="media-label-help" class="admin-field-help">
+        Tên ngắn, dễ nhận ra trong danh sách tham chiếu.
+      </p>
+      {
+        labelError && (
+          <p id="media-label-error" class="admin-field-message admin-field-message-error">
+            {labelError}
+          </p>
+        )
+      }
+    </div>
+
+    <div>
+      <label for="media-reference" class="mb-2 flex items-center gap-2 text-sm font-medium text-ink-900">
+        <span>URL hoặc asset reference</span>
+        <span class="admin-status-badge admin-status-badge-info">Bắt buộc</span>
+      </label>
+      <input
+        id="media-reference"
+        class="form-field"
+        type="text"
+        name="reference"
+        value={values.reference}
+        required
+        aria-invalid={Boolean(referenceError) ? "true" : undefined}
+        aria-describedby={referenceError ? "media-reference-help media-reference-error" : "media-reference-help"}
+      />
+      <p id="media-reference-help" class="admin-field-help">
+        Định dạng hỗ trợ: SVG, PNG, WEBP, JPG, JPEG, AVIF, ICO hoặc PDF. Ảnh tối đa 5MB, tài liệu PDF tối đa 20MB khi có kiểm tra file thực.
+      </p>
+      {
+        referenceError && (
+          <p id="media-reference-error" class="admin-field-message admin-field-message-error">
+            {referenceError}
+          </p>
+        )
+      }
+    </div>
+
+    <div>
+      <label for="media-alt-text" class="mb-2 flex items-center gap-2 text-sm font-medium text-ink-900">
+        <span>Alt text</span>
+        <span class="admin-status-badge admin-status-badge-neutral">Tùy chọn</span>
+      </label>
+      <textarea
+        id="media-alt-text"
+        class="form-field min-h-24"
+        name="altText"
+        aria-invalid={Boolean(altTextError) ? "true" : undefined}
+        aria-describedby={altTextError ? "media-alt-text-help media-alt-text-error" : "media-alt-text-help"}
+      >{values.altText}</textarea>
+      <p id="media-alt-text-help" class="admin-field-help">
+        Mô tả ngắn cho ảnh. Có thể để trống trong MVP-1 nếu reference không phải ảnh nội dung.
+      </p>
+      {
+        altTextError && (
+          <p id="media-alt-text-error" class="admin-field-message admin-field-message-error">
+            {altTextError}
+          </p>
+        )
+      }
+    </div>
+
+    <div class="flex flex-col gap-3 border-t border-ink-900/10 pt-5 sm:flex-row sm:items-center">
+      <button type="submit" class="focus-ring admin-button-primary">
+        Lưu media reference
+      </button>
+      <p class="text-sm leading-6 text-ink-700">
+        Chỉ lưu metadata tham chiếu; chưa xử lý tải tệp trong story này.
+      </p>
+    </div>
+  </form>
+</AdminPanel>

@@ -1,0 +1,39 @@
+{
+  "name": "psb-company-website",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "check": "astro check",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "admin:create": "tsx scripts/create-admin.ts",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@astrojs/vercel": "^10.0.8",
+    "@better-auth/drizzle-adapter": "^1.6.20",
+    "@lucide/astro": "^1.21.0",
+    "@tailwindcss/postcss": "^4.3.1",
+    "astro": "^6.4.8",
+    "better-auth": "^1.6.20",
+    "dotenv": "^17.4.2",
+    "drizzle-orm": "^0.45.2",
+    "pg": "^8.22.0",
+    "postcss": "^8.5.15",
+    "tailwindcss": "^4.3.1",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.9",
+    "@playwright/test": "^1.61.0",
+    "@types/pg": "^8.20.0",
+    "drizzle-kit": "^0.31.10",
+    "playwright": "^1.61.0",
+    "tsx": "^4.22.4",
+    "typescript": "^6.0.3"
+  }
+}

@@ -1,0 +1,402 @@
+---
+import { actions, isInputError } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPageHeader from "@components/admin/common/AdminPageHeader.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import AdminStatusBadge from "@components/admin/common/AdminStatusBadge.astro";
+import CommercialPublishPanel from "@components/admin/commercial/CommercialPublishPanel.astro";
+import AdminShell from "@components/admin/layout/AdminShell.astro";
+import ComparisonTableEditor from "@components/admin/pricing/ComparisonTableEditor.astro";
+import ServicePackageForm from "@components/admin/pricing/ServicePackageForm.astro";
+import ServicePackageList from "@components/admin/pricing/ServicePackageList.astro";
+import ServicePackageOrderControls from "@components/admin/pricing/ServicePackageOrderControls.astro";
+import { requireRole } from "@server/auth/guards";
+import { CONTENT_ADMIN_ROLES } from "@server/auth/permissions";
+import { getCommercialPublishOverview } from "@server/commercial/service";
+import { getCommercialPublishSelectionFromForm } from "@server/commercial/schemas";
+import type {
+  ComparisonTableDraftValues,
+  SaveComparisonTableDraftResult,
+  SaveServicePackageDraftResult,
+  ServicePackageDraftValues,
+  ServicePackageVisibility,
+} from "@server/pricing/pricing.types";
+import {
+  getComparisonTableAdminModels,
+  getDefaultServicePackageValues,
+  getServicePackageList,
+} from "@server/pricing/queries";
+import {
+  isServicePackageVisibility,
+  normalizeFeaturesText,
+} from "@server/pricing/schemas";
+
+export const prerender = false;
+
+type VisibilityFilter = ServicePackageVisibility | "all";
+
+const visibilityFilters = [
+  { value: "all", label: "All" },
+  { value: "draft", label: "Draft" },
+  { value: "visible", label: "Visible" },
+  { value: "hidden", label: "Hidden" },
+  { value: "archived", label: "Archived" },
+] as const satisfies readonly { value: VisibilityFilter; label: string }[];
+
+function getVisibilityFilter(value: string | null): VisibilityFilter {
+  if (!value || value === "all") {
+    return "all";
+  }
+
+  return isServicePackageVisibility(value) ? value : "all";
+}
+
+function formString(formData: FormData, field: string) {
+  return formData.has(field) ? String(formData.get(field)) : "";
+}
+
+function getSubmittedPackageValues(formData: FormData): ServicePackageDraftValues | null {
+  if (formString(formData, "_pricingAction") !== "save-draft") {
+    return null;
+  }
+
+  const featuresText = formString(formData, "featuresText");
+  const visibility = getVisibilityFilter(formString(formData, "visibility"));
+  const displayOrder = Number(formString(formData, "displayOrder"));
+  const id = formString(formData, "id").trim() || undefined;
+
+  return {
+    id,
+    name: formString(formData, "name"),
+    price: formString(formData, "price"),
+    audience: formString(formData, "audience"),
+    description: formString(formData, "description"),
+    featuresText,
+    features: normalizeFeaturesText(featuresText),
+    isFeatured: formData.has("isFeatured"),
+    ctaLabel: formString(formData, "ctaLabel"),
+    ctaHref: formString(formData, "ctaHref"),
+    visibility: visibility === "all" ? "draft" : visibility,
+    displayOrder: Number.isFinite(displayOrder) ? displayOrder : 0,
+  };
+}
+
+function parseJsonArray(value: string) {
+  try {
+    const parsed = JSON.parse(value);
+
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function getSubmittedComparisonValues(formData: FormData): ComparisonTableDraftValues | null {
+  if (formString(formData, "_pricingAction") !== "save-comparison-draft") {
+    return null;
+  }
+
+  const tableKey = formString(formData, "tableKey") === "quick" ? "quick" : "full";
+  const selectedPackageIds = parseJsonArray(
+    formString(formData, "selectedPackageIdsJson"),
+  ).map((item) => String(item));
+  const rows = parseJsonArray(formString(formData, "rowsJson")).map((row, index) => {
+    const record = row && typeof row === "object" ? row as Record<string, unknown> : {};
+    const values =
+      record.values && typeof record.values === "object" && !Array.isArray(record.values)
+        ? Object.fromEntries(
+            Object.entries(record.values as Record<string, unknown>).map(([key, item]) => [
+              key,
+              item == null ? "" : String(item),
+            ]),
+          )
+        : {};
+    const visibility = getVisibilityFilter(String(record.visibility ?? "visible"));
+    const displayOrder = Number(record.displayOrder);
+
+    return {
+      id: record.id ? String(record.id) : undefined,
+      label: record.label == null ? "" : String(record.label),
+      values,
+      visibility: visibility === "all" ? "visible" : visibility,
+      displayOrder: Number.isFinite(displayOrder) ? displayOrder : (index + 1) * 10,
+    };
+  });
+
+  return {
+    tableKey,
+    title: formString(formData, "title"),
+    selectedPackageIds,
+    rows,
+  };
+}
+
+const session = await requireRole(CONTENT_ADMIN_ROLES, Astro.request.headers);
+const submittedFormData =
+  Astro.request.method === "POST" ? await Astro.request.clone().formData() : null;
+const submittedValues = submittedFormData
+  ? getSubmittedPackageValues(submittedFormData)
+  : null;
+const submittedComparisonValues = submittedFormData
+  ? getSubmittedComparisonValues(submittedFormData)
+  : null;
+const saveActionResult = Astro.getActionResult(
+  actions.pricing.saveServicePackageDraft,
+);
+const saveComparisonActionResult = Astro.getActionResult(
+  actions.pricing.saveComparisonTableDraft,
+);
+const publishActionResult = Astro.getActionResult(
+  actions.pricing.publishServicePackage,
+);
+const publishComparisonActionResult = Astro.getActionResult(
+  actions.pricing.publishComparisonTable,
+);
+const archiveActionResult = Astro.getActionResult(
+  actions.pricing.archiveServicePackage,
+);
+const archiveComparisonActionResult = Astro.getActionResult(
+  actions.pricing.archiveComparisonRow,
+);
+const orderActionResult = Astro.getActionResult(
+  actions.pricing.updateServicePackageOrder,
+);
+const comparisonOrderActionResult = Astro.getActionResult(
+  actions.pricing.updateComparisonRowOrder,
+);
+const commercialPublishActionResult = Astro.getActionResult(
+  actions.commercial.publishCommercialContent,
+);
+const saveInputErrors = isInputError(saveActionResult?.error)
+  ? saveActionResult.error.fields
+  : {};
+const saveComparisonInputErrors = isInputError(saveComparisonActionResult?.error)
+  ? saveComparisonActionResult.error.fields
+  : {};
+const orderInputErrors = isInputError(orderActionResult?.error)
+  ? orderActionResult.error.fields
+  : {};
+const comparisonOrderInputErrors = isInputError(comparisonOrderActionResult?.error)
+  ? comparisonOrderActionResult.error.fields
+  : {};
+const commercialPublishInputErrors = isInputError(commercialPublishActionResult?.error)
+  ? commercialPublishActionResult.error.fields
+  : {};
+const saveData = saveActionResult?.data;
+const saveComparisonData = saveComparisonActionResult?.data;
+const publishData = publishActionResult?.data;
+const publishComparisonData = publishComparisonActionResult?.data;
+const archiveData = archiveActionResult?.data;
+const archiveComparisonData = archiveComparisonActionResult?.data;
+const orderData = orderActionResult?.data;
+const comparisonOrderData = comparisonOrderActionResult?.data;
+const commercialPublishData = commercialPublishActionResult?.data;
+const commercialPublishSubmittedSelection =
+  submittedFormData && commercialPublishActionResult
+    ? getCommercialPublishSelectionFromForm(submittedFormData)
+    : undefined;
+const visibility = getVisibilityFilter(Astro.url.searchParams.get("visibility"));
+const servicePackages = await getServicePackageList({
+  visibility,
+});
+const allServicePackages = visibility === "all"
+  ? servicePackages
+  : await getServicePackageList({ visibility: "all" });
+const comparisonTables = await getComparisonTableAdminModels();
+const commercialPublishOverview = await getCommercialPublishOverview();
+const activeFilterLabel =
+  visibilityFilters.find((filter) => filter.value === visibility)?.label ?? "All";
+const nextDisplayOrder =
+  allServicePackages.length > 0
+    ? Math.max(...allServicePackages.map((item) => item.displayOrder)) + 10
+    : 10;
+const defaultPackageValues: ServicePackageDraftValues = {
+  ...getDefaultServicePackageValues(),
+  displayOrder: nextDisplayOrder,
+};
+const inputErrorResult: SaveServicePackageDraftResult | undefined =
+  submittedValues && isInputError(saveActionResult?.error)
+    ? {
+        success: false,
+        values: submittedValues,
+        formError: "Check the highlighted package fields.",
+      }
+    : undefined;
+const comparisonInputErrorResult: SaveComparisonTableDraftResult | undefined =
+  submittedComparisonValues && isInputError(saveComparisonActionResult?.error)
+    ? {
+        success: false,
+        values: submittedComparisonValues,
+        formError: "Check the highlighted comparison table fields.",
+      }
+    : undefined;
+const effectiveSaveResult = saveData ?? inputErrorResult;
+const effectiveComparisonSaveResult =
+  saveComparisonData ?? comparisonInputErrorResult;
+const saveResultTargetsAnyExisting = Boolean(
+  effectiveSaveResult?.values.id &&
+    allServicePackages.some((item) => item.id === effectiveSaveResult.values.id),
+);
+const saveResultTargetsVisible = Boolean(
+  effectiveSaveResult?.values.id &&
+    servicePackages.some((item) => item.id === effectiveSaveResult.values.id),
+);
+const newPackageResult =
+  effectiveSaveResult && !saveResultTargetsAnyExisting ? effectiveSaveResult : undefined;
+const newPackageValues = newPackageResult ? newPackageResult.values : defaultPackageValues;
+const listSaveResult =
+  effectiveSaveResult && saveResultTargetsVisible ? effectiveSaveResult : undefined;
+const filteredSaveResult =
+  effectiveSaveResult && saveResultTargetsAnyExisting && !saveResultTargetsVisible
+    ? effectiveSaveResult
+    : undefined;
+const filteredSaveMessage = filteredSaveResult?.success
+  ? `Package saved, but it does not match the current ${activeFilterLabel} filter.`
+  : filteredSaveResult?.formError;
+const saveFormError =
+  saveActionResult?.error && !isInputError(saveActionResult.error)
+    ? "Cannot save package right now."
+    : undefined;
+const publishFormError =
+  publishActionResult?.error ? "Cannot publish package right now." : undefined;
+const archiveFormError =
+  archiveActionResult?.error ? "Cannot archive package right now." : undefined;
+const publishComparisonFormError =
+  publishComparisonActionResult?.error
+    ? "Cannot publish comparison table right now."
+    : undefined;
+const archiveComparisonFormError =
+  archiveComparisonActionResult?.error
+    ? "Cannot archive comparison row right now."
+    : undefined;
+const orderInputError =
+  orderInputErrors.order?.[0] ??
+  orderInputErrors.orderJson?.[0] ??
+  Object.values(orderInputErrors).flat()[0];
+const comparisonOrderInputError =
+  comparisonOrderInputErrors.order?.[0] ??
+  comparisonOrderInputErrors.orderJson?.[0] ??
+  Object.values(comparisonOrderInputErrors).flat()[0];
+const commercialPublishFormError =
+  commercialPublishActionResult?.error
+    ? Object.values(commercialPublishInputErrors).flat()[0] ??
+      "Cannot publish commercial content right now."
+    : undefined;
+const visibleCount = allServicePackages.filter((item) => item.visibility === "visible").length;
+const hiddenCount = allServicePackages.filter((item) => item.visibility === "hidden").length;
+const archivedCount = allServicePackages.filter((item) => item.visibility === "archived").length;
+---
+
+<AdminShell session={session} title="Goi dich vu & Bang gia" currentPath={Astro.url.pathname}>
+  <div class="space-y-6">
+    <AdminPageHeader
+      eyebrow="Pricing"
+      title="Goi dich vu & Bang gia"
+      description="Manage package drafts, comparison tables, public pricing snapshots and revision-safe publishing."
+      level="h1"
+    />
+
+    <CommercialPublishPanel
+      overview={commercialPublishOverview}
+      result={commercialPublishData}
+      formError={commercialPublishFormError}
+      submittedSelection={commercialPublishSubmittedSelection}
+    />
+
+    <AdminPanel as="section" labelledBy="service-package-summary-title">
+      <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <div>
+          <h2 id="service-package-summary-title" class="text-base font-semibold text-ink-900">
+            Package workflow
+          </h2>
+          <p class="mt-1 text-sm leading-6 text-ink-700">
+            Draft saves are flexible. Publish blocks missing name, missing price, and unsafe CTA URLs.
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <AdminStatusBadge variant="success">{visibleCount} visible</AdminStatusBadge>
+          <AdminStatusBadge variant="warning">{hiddenCount} hidden</AdminStatusBadge>
+          <AdminStatusBadge variant="neutral">{archivedCount} archived</AdminStatusBadge>
+        </div>
+      </div>
+
+      <div class="mt-5 flex flex-wrap gap-2">
+        {visibilityFilters.map((filter) => (
+          <a
+            class={`focus-ring rounded-[8px] border px-3 py-2 text-sm font-semibold ${
+              visibility === filter.value
+                ? "border-ink-900 bg-ink-900 text-white"
+                : "border-ink-900/10 bg-white text-ink-700 hover:border-skyline-300 hover:text-skyline-700"
+            }`}
+            href={filter.value === "all" ? "/admin/pricing" : `/admin/pricing?visibility=${filter.value}`}
+          >
+            {filter.label}
+          </a>
+        ))}
+      </div>
+    </AdminPanel>
+
+    {
+      saveFormError && (
+        <AdminInlineMessage variant="danger">
+          {saveFormError}
+        </AdminInlineMessage>
+      )
+    }
+
+    {
+      filteredSaveResult && filteredSaveMessage && (
+        <AdminInlineMessage variant={filteredSaveResult.success ? "success" : "danger"}>
+          {filteredSaveMessage}
+        </AdminInlineMessage>
+      )
+    }
+
+    <AdminPanel as="section" labelledBy="service-package-create-title" spacious>
+      <ServicePackageForm
+        values={newPackageValues}
+        title="Create package draft"
+        description="New packages start as drafts and only appear publicly after a successful publish with visible status."
+        fieldErrors={newPackageResult && !newPackageResult.success ? newPackageResult.fieldErrors : {}}
+        inputErrors={newPackageResult ? saveInputErrors : {}}
+        formError={newPackageResult && !newPackageResult.success ? newPackageResult.formError : undefined}
+        successMessage={newPackageResult?.success ? newPackageResult.message : undefined}
+      />
+    </AdminPanel>
+
+    {
+      servicePackages.length > 0 && (
+        <ServicePackageOrderControls
+          packages={servicePackages}
+          result={orderData}
+          inputError={orderInputError}
+        />
+      )
+    }
+
+    <ServicePackageList
+      packages={servicePackages}
+      saveResult={listSaveResult}
+      saveInputErrors={saveInputErrors}
+      publishResult={publishData}
+      publishFormError={publishFormError}
+      archiveResult={archiveData}
+      archiveFormError={archiveFormError}
+      isFiltered={visibility !== "all"}
+      activeFilterLabel={activeFilterLabel}
+    />
+
+    <ComparisonTableEditor
+      tables={comparisonTables}
+      saveResult={effectiveComparisonSaveResult}
+      saveInputErrors={saveComparisonInputErrors}
+      publishResult={publishComparisonData}
+      publishFormError={publishComparisonFormError}
+      archiveResult={archiveComparisonData}
+      archiveFormError={archiveComparisonFormError}
+      orderResult={comparisonOrderData}
+      orderInputError={comparisonOrderInputError}
+    />
+  </div>
+</AdminShell>

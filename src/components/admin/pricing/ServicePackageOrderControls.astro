@@ -1,0 +1,138 @@
+---
+import { actions } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import type {
+  ServicePackageListItem,
+  UpdateServicePackageOrderResult,
+} from "@server/pricing/pricing.types";
+
+interface Props {
+  packages: ServicePackageListItem[];
+  result?: UpdateServicePackageOrderResult;
+  inputError?: string;
+}
+
+const { packages, result, inputError } = Astro.props as Props;
+const orderPayload = JSON.stringify(
+  packages.map((item) => ({
+    id: item.id,
+    displayOrder: item.displayOrder,
+  })),
+);
+---
+
+<AdminPanel as="section" labelledBy="service-package-order-title">
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <div>
+      <h2 id="service-package-order-title" class="text-base font-semibold text-ink-900">
+        Public order
+      </h2>
+      <p class="mt-1 text-sm leading-6 text-ink-700">
+        Order is shared by draft admin list and the next published public snapshot.
+      </p>
+    </div>
+  </div>
+
+  {
+    result?.success && (
+      <AdminInlineMessage variant="success" class="mt-4">
+        {result.message}
+      </AdminInlineMessage>
+    )
+  }
+
+  {
+    (result && !result.success || inputError) && (
+      <AdminInlineMessage variant="danger" class="mt-4">
+        {result && !result.success ? result.formError : inputError}
+      </AdminInlineMessage>
+    )
+  }
+
+  <form
+    method="POST"
+    action={actions.pricing.updateServicePackageOrder}
+    class="mt-5 space-y-4"
+    data-service-package-order-form
+  >
+    <input type="hidden" name="orderJson" value={orderPayload} data-service-package-order-json />
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-ink-200 text-left text-sm">
+        <thead class="text-xs uppercase tracking-wide text-ink-500">
+          <tr>
+            <th scope="col" class="py-3 pr-4 font-semibold">Package</th>
+            <th scope="col" class="px-4 py-3 font-semibold">Visibility</th>
+            <th scope="col" class="py-3 pl-4 font-semibold">Display order</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-ink-100">
+          {packages.map((item) => (
+            <tr data-service-package-order-row data-package-id={item.id}>
+              <td class="py-3 pr-4 align-top">
+                <p class="font-medium text-ink-900">{item.name || "Untitled package"}</p>
+                <p class="mt-1 text-xs text-ink-500">{item.id}</p>
+              </td>
+              <td class="px-4 py-3 align-top text-ink-700">{item.statusLabel}</td>
+              <td class="py-3 pl-4 align-top">
+                <input
+                  class="form-field max-w-28"
+                  type="number"
+                  min="0"
+                  step="1"
+                  name={`displayOrder:${item.id}`}
+                  value={item.displayOrder}
+                  aria-label={`Display order for ${item.name || item.id}`}
+                  data-service-package-order-input
+                />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="flex flex-col gap-3 border-t border-ink-900/10 pt-4 sm:flex-row sm:items-center">
+      <button type="submit" class="focus-ring admin-button-secondary">
+        Save order
+      </button>
+      <p class="text-sm leading-6 text-ink-700">
+        Publish each changed package after reordering to refresh the public snapshot.
+      </p>
+    </div>
+  </form>
+
+  <script is:inline>
+    const orderForm = document.querySelector("[data-service-package-order-form]");
+    const orderJson = document.querySelector("[data-service-package-order-json]");
+
+    if (
+      orderForm instanceof HTMLFormElement &&
+      orderJson instanceof HTMLInputElement
+    ) {
+      const syncOrderPayload = () => {
+        const order = Array.from(
+          orderForm.querySelectorAll("[data-service-package-order-row]"),
+        ).map((row) => {
+          const input = row.querySelector("[data-service-package-order-input]");
+
+          return {
+            id: row.dataset.packageId ?? "",
+            displayOrder: input instanceof HTMLInputElement
+              ? input.value.trim() === ""
+                ? Number.NaN
+                : Number(input.value)
+              : 0,
+          };
+        });
+
+        orderJson.value = JSON.stringify(order);
+      };
+
+      orderForm.addEventListener("input", syncOrderPayload);
+      orderForm.addEventListener("submit", syncOrderPayload);
+      syncOrderPayload();
+    }
+  </script>
+</AdminPanel>

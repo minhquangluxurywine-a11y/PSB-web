@@ -1,0 +1,30 @@
+---
+type MessageVariant = "danger" | "info" | "success" | "warning";
+
+interface Props {
+  id?: string;
+  variant?: MessageVariant;
+  role?: "alert" | "status";
+  class?: string;
+}
+
+const {
+  id,
+  variant = "info",
+  role,
+  class: className = "",
+} = Astro.props as Props;
+const messageRole = role ?? (variant === "danger" || variant === "warning" ? "alert" : "status");
+const liveMode = messageRole === "alert" ? "assertive" : "polite";
+const messageClass = [
+  "admin-inline-message",
+  `admin-inline-message-${variant}`,
+  className,
+]
+  .filter(Boolean)
+  .join(" ");
+---
+
+<p id={id} class={messageClass} role={messageRole} aria-live={liveMode}>
+  <slot />
+</p>

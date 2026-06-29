@@ -1,0 +1,26 @@
+---
+type StatusVariant = "danger" | "info" | "neutral" | "success" | "warning";
+
+interface Props {
+  variant?: StatusVariant;
+  title?: string;
+  class?: string;
+}
+
+const {
+  variant = "neutral",
+  title,
+  class: className = "",
+} = Astro.props as Props;
+const badgeClass = [
+  "admin-status-badge",
+  `admin-status-badge-${variant}`,
+  className,
+]
+  .filter(Boolean)
+  .join(" ");
+---
+
+<span class={badgeClass} title={title}>
+  <slot />
+</span>

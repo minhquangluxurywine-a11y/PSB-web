@@ -1,0 +1,319 @@
+---
+import { actions, isInputError } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPageHeader from "@components/admin/common/AdminPageHeader.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import AdminStatusBadge from "@components/admin/common/AdminStatusBadge.astro";
+import AdminShell from "@components/admin/layout/AdminShell.astro";
+import PagePublishPanel from "@components/admin/pages/PagePublishPanel.astro";
+import PageSeoHeroForm from "@components/admin/pages/PageSeoHeroForm.astro";
+import PageSectionsForm from "@components/admin/pages/PageSectionsForm.astro";
+import { requireRole } from "@server/auth/guards";
+import { CONTENT_ADMIN_ROLES } from "@server/auth/permissions";
+import type {
+  AdminPublicPageListItem,
+  PageSeoHeroValues,
+  PageSectionsDraftState,
+} from "@server/content/content.types";
+import {
+  getPageSectionDefinitions,
+  normalizePageSectionsDraft,
+  validatePageSectionsForPublish,
+} from "@server/content/page-sections";
+import {
+  getAdminPublicPageBySlug,
+  getPageSectionsDraftBySlug,
+  getPageSeoHeroDraftBySlug,
+} from "@server/content/queries";
+import { getMediaPickerAssets } from "@server/media/queries";
+
+export const prerender = false;
+
+function getSubmittedPageSeoHeroValues(
+  formData: FormData,
+  fallbackSlug: string,
+): PageSeoHeroValues {
+  const getValue = (field: keyof PageSeoHeroValues) =>
+    formData.has(field) ? String(formData.get(field)) : "";
+
+  return {
+    pageSlug: getValue("pageSlug") || fallbackSlug,
+    seoTitle: getValue("seoTitle"),
+    metaDescription: getValue("metaDescription"),
+    heroEyebrow: getValue("heroEyebrow"),
+    heroTitle: getValue("heroTitle"),
+    heroDescription: getValue("heroDescription"),
+    primaryCtaLabel: getValue("primaryCtaLabel"),
+    primaryCtaHref: getValue("primaryCtaHref"),
+    secondaryCtaLabel: getValue("secondaryCtaLabel"),
+    secondaryCtaHref: getValue("secondaryCtaHref"),
+    heroMediaRef: getValue("heroMediaRef"),
+  } as PageSeoHeroValues;
+}
+
+function getSubmittedPageSectionsDraft(
+  formData: FormData,
+  pageSlug: AdminPublicPageListItem["key"],
+  fallback: PageSectionsDraftState,
+) {
+  const sectionsJson = formData.has("sectionsJson")
+    ? String(formData.get("sectionsJson"))
+    : "";
+
+  if (!sectionsJson) {
+    return null;
+  }
+
+  try {
+    return normalizePageSectionsDraft(pageSlug, JSON.parse(sectionsJson));
+  } catch {
+    return fallback;
+  }
+}
+
+const session = await requireRole(CONTENT_ADMIN_ROLES, Astro.request.headers);
+const mediaPickerItems = await getMediaPickerAssets({ mediaKind: "image", limit: 100 });
+const slug = Astro.params.slug ?? "";
+const publicPage = await getAdminPublicPageBySlug(slug);
+const submittedFormData =
+  Astro.request.method === "POST" ? await Astro.request.clone().formData() : null;
+const submittedValues = submittedFormData
+  ? getSubmittedPageSeoHeroValues(submittedFormData, slug)
+  : null;
+const updateResult = Astro.getActionResult(
+  actions.content.updatePageSeoHeroDraft,
+);
+const sectionsUpdateResult = Astro.getActionResult(
+  actions.content.updatePageSectionsDraft,
+);
+const publishResult = Astro.getActionResult(
+  actions.content.publishFixedPageContent,
+);
+const updateData = updateResult?.data;
+const sectionsUpdateData = sectionsUpdateResult?.data;
+const publishData = publishResult?.data;
+const inputErrors = isInputError(updateResult?.error)
+  ? updateResult.error.fields
+  : {};
+const sectionsInputErrors = isInputError(sectionsUpdateResult?.error)
+  ? sectionsUpdateResult.error.fields
+  : {};
+const hasInputErrors = isInputError(updateResult?.error);
+const hasSectionsInputErrors = isInputError(sectionsUpdateResult?.error);
+const draftValues = publicPage ? await getPageSeoHeroDraftBySlug(slug) : null;
+const sectionDraftValues = publicPage ? await getPageSectionsDraftBySlug(slug) : null;
+const submittedSectionDraft =
+  submittedFormData && publicPage && sectionDraftValues
+    ? getSubmittedPageSectionsDraft(
+        submittedFormData,
+        publicPage.key,
+        sectionDraftValues,
+      )
+    : null;
+const hasActionError = Boolean(updateResult?.error);
+const hasSectionsActionError = Boolean(sectionsUpdateResult?.error);
+const pageSeoHeroValues =
+  updateData
+    ? updateData.values
+    : submittedValues && hasActionError
+      ? submittedValues
+      : draftValues;
+const pageSeoHeroBaselineValues =
+  updateData && updateData.success ? updateData.values : draftValues;
+const pageSeoHeroFieldErrors =
+  updateData && !updateData.success ? updateData.fieldErrors : {};
+const pageSeoHeroFormError =
+  updateData && !updateData.success
+    ? updateData.formError
+    : updateResult?.error && !hasInputErrors
+      ? "Không thể cập nhật SEO và hero lúc này."
+      : undefined;
+const pageSeoHeroSuccessMessage =
+  updateData && updateData.success ? updateData.message : undefined;
+const pageSectionsValues =
+  sectionsUpdateData
+    ? sectionsUpdateData.values.sectionsDraft
+    : submittedSectionDraft && hasSectionsActionError
+      ? submittedSectionDraft
+      : sectionDraftValues;
+const pageSectionsBaselineValues =
+  sectionsUpdateData && sectionsUpdateData.success
+    ? sectionsUpdateData.values.sectionsDraft
+    : sectionDraftValues;
+const pageSectionsFieldErrors =
+  sectionsUpdateData && !sectionsUpdateData.success
+    ? sectionsUpdateData.fieldErrors
+    : {};
+const pageSectionsFormError =
+  sectionsUpdateData && !sectionsUpdateData.success
+    ? sectionsUpdateData.formError
+    : sectionsUpdateResult?.error && !hasSectionsInputErrors
+      ? "Không thể cập nhật section lúc này."
+      : sectionsInputErrors.sectionsJson?.[0];
+const pageSectionsSuccessMessage =
+  sectionsUpdateData && sectionsUpdateData.success
+    ? sectionsUpdateData.message
+    : undefined;
+const pagePublishFormError =
+  publishData && !publishData.success
+    ? publishData.formError
+    : publishResult?.error
+      ? "Không thể publish nội dung trang lúc này."
+      : undefined;
+const pageSectionDefinitions = publicPage
+  ? getPageSectionDefinitions(publicPage.key)
+  : [];
+const pageSectionsPublishValidation =
+  publicPage && pageSectionsValues
+    ? validatePageSectionsForPublish(
+        publicPage.key,
+        pageSectionsValues,
+        pageSeoHeroValues,
+      )
+    : null;
+
+if (!publicPage) {
+  Astro.response.status = 404;
+}
+
+function getLastEditorLabel(page: AdminPublicPageListItem) {
+  const name = page.updatedByName?.trim();
+  if (name) {
+    return name;
+  }
+
+  const email = page.updatedByEmail?.trim();
+  return email || "Chưa có người sửa";
+}
+---
+
+<AdminShell
+  session={session}
+  title={publicPage ? publicPage.label : "Không tìm thấy trang"}
+  currentPath={Astro.url.pathname}
+>
+  <div class="space-y-6">
+    <AdminPageHeader
+      eyebrow="Page Editor"
+      title={publicPage ? publicPage.label : "Không tìm thấy trang"}
+      description={publicPage
+        ? "Editor shell dùng slug cố định cho Page Content. Các form nội dung chi tiết sẽ được triển khai theo từng story tiếp theo."
+        : "Slug này không thuộc 6 trang công khai cố định của PSB."}
+      level="h1"
+    />
+
+    {
+      publicPage ? (
+        <>
+          <AdminPanel as="section" labelledBy="page-status-title">
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <h2 id="page-status-title" class="text-base font-semibold text-ink-900">
+                  Trạng thái nội dung
+                </h2>
+                <p class="mt-1 text-sm leading-6 text-ink-700">
+                  Route công khai:{" "}
+                  <a
+                    href={publicPage.publicPath}
+                    class="focus-ring rounded-sm text-skyline-700 underline-offset-4 hover:underline"
+                  >
+                    {publicPage.publicPath}
+                  </a>
+                </p>
+              </div>
+              <div class="flex flex-col gap-2 sm:items-end">
+                <AdminStatusBadge variant={publicPage.statusVariant}>
+                  {publicPage.statusLabel}
+                </AdminStatusBadge>
+                <a
+                  class="focus-ring admin-button-secondary"
+                  href={`/admin/preview/pages/${publicPage.slug}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Preview nháp
+                </a>
+              </div>
+            </div>
+
+            <p class="mt-4 text-sm leading-6 text-ink-700">
+              Preview dùng bản nháp đã lưu gần nhất và mở trong tab mới để không làm mất dữ liệu đang nhập ở editor.
+            </p>
+
+            <dl class="mt-6 grid gap-4 md:grid-cols-3">
+              <div>
+                <dt class="text-xs font-semibold uppercase tracking-wide text-ink-500">
+                  Slug
+                </dt>
+                <dd class="mt-1 text-sm font-medium text-ink-900">{publicPage.slug}</dd>
+              </div>
+              <div>
+                <dt class="text-xs font-semibold uppercase tracking-wide text-ink-500">
+                  Cập nhật gần nhất
+                </dt>
+                <dd class="mt-1 text-sm font-medium text-ink-900">
+                  {publicPage.updatedAtLabel}
+                </dd>
+              </div>
+              <div>
+                <dt class="text-xs font-semibold uppercase tracking-wide text-ink-500">
+                  Người sửa gần nhất
+                </dt>
+                <dd class="mt-1 text-sm font-medium text-ink-900">
+                  {getLastEditorLabel(publicPage)}
+                </dd>
+              </div>
+            </dl>
+          </AdminPanel>
+
+          {
+            pageSectionsPublishValidation && (
+              <PagePublishPanel
+                page={publicPage}
+                publishValidation={pageSectionsPublishValidation}
+                result={publishData}
+                formError={pagePublishFormError}
+              />
+            )
+          }
+
+          {
+            pageSeoHeroValues && (
+              <PageSeoHeroForm
+                values={pageSeoHeroValues}
+                baselineValues={pageSeoHeroBaselineValues ?? pageSeoHeroValues}
+                fieldErrors={pageSeoHeroFieldErrors}
+                inputErrors={inputErrors}
+                formError={pageSeoHeroFormError}
+                successMessage={pageSeoHeroSuccessMessage}
+                mediaPickerItems={mediaPickerItems}
+              />
+            )
+          }
+
+          {
+            pageSectionsValues && pageSectionsPublishValidation && (
+              <PageSectionsForm
+                pageSlug={publicPage.key}
+                definitions={pageSectionDefinitions}
+                values={pageSectionsValues}
+                baselineValues={pageSectionsBaselineValues ?? pageSectionsValues}
+                fieldErrors={pageSectionsFieldErrors}
+                inputErrors={sectionsInputErrors}
+                formError={pageSectionsFormError}
+                successMessage={pageSectionsSuccessMessage}
+                publishValidation={pageSectionsPublishValidation}
+              />
+            )
+          }
+
+        </>
+      ) : (
+        <AdminInlineMessage variant="warning">
+          Không có trang công khai cố định nào dùng slug "{slug}". Quay lại danh sách Quản lý trang để chọn một trong 6 trang được hỗ trợ.
+        </AdminInlineMessage>
+      )
+    }
+  </div>
+</AdminShell>

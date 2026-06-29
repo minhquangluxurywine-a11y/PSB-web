@@ -1,0 +1,80 @@
+---
+import { actions } from "astro:actions";
+
+import AdminEmptyState from "@components/admin/common/AdminEmptyState.astro";
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import type {
+  RevokeUserSessionsResult,
+  UserAccountDetail,
+  UserSessionSummary,
+} from "@server/users/users.types";
+
+interface Props {
+  account: UserAccountDetail;
+  currentUserId: string;
+  summary: UserSessionSummary;
+  result?: RevokeUserSessionsResult;
+}
+
+const { account, currentUserId, summary, result } = Astro.props;
+const isSelf = account.id === currentUserId;
+const isTargetResult = result && result.userId === account.id;
+const fieldError = isTargetResult && !result.success ? result.fieldError : undefined;
+const formError = isTargetResult && !result.success ? result.formError : undefined;
+const successMessage = isTargetResult && result.success ? result.message : undefined;
+---
+
+<AdminPanel as="section" labelledBy="user-sessions-title">
+  <div class="mb-4">
+    <p class="text-sm font-semibold text-skyline-700">Phien dang nhap</p>
+    <h2 id="user-sessions-title" class="mt-1 text-lg font-semibold text-ink-900">
+      {summary.activeSessionCount} phien dang hoat dong
+    </h2>
+  </div>
+
+  {successMessage && <AdminInlineMessage variant="success" class="mb-4">{successMessage}</AdminInlineMessage>}
+  {formError && <AdminInlineMessage variant="danger" class="mb-4">{formError}</AdminInlineMessage>}
+
+  {
+    summary.sessions.length === 0 ? (
+      <AdminEmptyState>Khong co phien dang nhap dang hoat dong.</AdminEmptyState>
+    ) : (
+      <ul class="space-y-3 text-sm text-ink-700">
+        {summary.sessions.map((item) => (
+          <li class="rounded-md border border-[#e5dac3] p-3">
+            Tao {item.createdAtLabel}; cap nhat {item.updatedAtLabel}; het han {item.expiresAtLabel}
+          </li>
+        ))}
+      </ul>
+    )
+  }
+
+  {
+    isSelf ? (
+      <AdminInlineMessage variant="warning" class="mt-4">
+        Khong the thu hoi phien dang nhap cua chinh ban tai day.
+      </AdminInlineMessage>
+    ) : (
+      <form method="POST" action={actions.users.revokeUserSessions} class="mt-4 space-y-2" novalidate>
+        <input type="hidden" name="userId" value={account.id} />
+        <label for="revoke-confirmation" class="block text-sm font-medium text-ink-900">
+          Nhap email {account.email} de thu hoi tat ca phien
+        </label>
+        <input
+          id="revoke-confirmation"
+          class="form-field max-w-md"
+          type="email"
+          name="confirmation"
+          autocomplete="off"
+          aria-invalid={fieldError ? "true" : undefined}
+          aria-describedby={fieldError ? "revoke-confirmation-error" : undefined}
+        />
+        {fieldError && <p id="revoke-confirmation-error" class="admin-field-message admin-field-message-error">{fieldError}</p>}
+        <button type="submit" class="focus-ring admin-button-danger">
+          Thu hoi phien
+        </button>
+      </form>
+    )
+  }
+</AdminPanel>

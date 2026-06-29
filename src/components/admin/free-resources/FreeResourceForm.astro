@@ -1,0 +1,263 @@
+---
+import { actions } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import type {
+  FreeResourceDraftValues,
+  FreeResourceFieldErrors,
+} from "@server/free-resources/free-resources.types";
+type InputErrors = Partial<Record<keyof FreeResourceDraftValues, string[]>>;
+
+interface Props {
+  values: FreeResourceDraftValues;
+  title: string;
+  description?: string;
+  fieldErrors?: FreeResourceFieldErrors;
+  inputErrors?: InputErrors;
+  formError?: string;
+  successMessage?: string;
+}
+
+const {
+  values,
+  title,
+  description,
+  fieldErrors = {},
+  inputErrors = {},
+  formError,
+  successMessage,
+} = Astro.props as Props;
+
+function errorFor(field: keyof FreeResourceDraftValues) {
+  return fieldErrors[field] ?? inputErrors[field]?.[0];
+}
+
+const formId = values.id ? `free-resource-${values.id}` : "free-resource-new";
+const visibilityOptions = [
+  { value: "draft", label: "Draft" },
+  { value: "visible", label: "Visible" },
+  { value: "hidden", label: "Hidden" },
+  { value: "archived", label: "Archived" },
+];
+const leadFormSchemaOptions = [
+  {
+    value: "basic_free_resource_lead",
+    label: "Basic Free Resource Lead",
+  },
+];
+const requiredLeadFields = ["fullName", "phone"];
+const optionalLeadFields = ["email", "field", "budget", "goal"];
+---
+
+<form
+  method="POST"
+  action={actions.freeResources.saveFreeResourceDraft}
+  class="space-y-5"
+  novalidate
+  data-free-resource-draft-form
+>
+  <input type="hidden" name="_freeResourcesAction" value="save-draft" />
+  {values.id && <input type="hidden" name="id" value={values.id} />}
+
+  <div>
+    <h3 class="text-base font-semibold text-ink-900">{title}</h3>
+    {description && <p class="mt-1 text-sm leading-6 text-ink-700">{description}</p>}
+  </div>
+
+  {
+    successMessage && (
+      <AdminInlineMessage variant="success">
+        {successMessage}
+      </AdminInlineMessage>
+    )
+  }
+
+  {
+    formError && (
+      <AdminInlineMessage variant="danger">
+        {formError}
+      </AdminInlineMessage>
+    )
+  }
+
+  <section aria-labelledby={`${formId}-main-title`} class="space-y-4">
+    <h4 id={`${formId}-main-title`} class="text-sm font-semibold text-ink-900">
+      Thong tin tai lieu
+    </h4>
+
+    <div class="grid gap-4">
+      <div>
+        <label for={`${formId}-name`} class="mb-2 flex items-center gap-2 text-sm font-medium text-ink-900">
+          <span>Name</span>
+          <span class="admin-status-badge admin-status-badge-info">Required to publish</span>
+        </label>
+        <input
+          id={`${formId}-name`}
+          class="form-field"
+          type="text"
+          name="name"
+          value={values.name}
+          aria-invalid={Boolean(errorFor("name")) ? "true" : undefined}
+        />
+        {errorFor("name") && <p class="admin-field-message admin-field-message-error">{errorFor("name")}</p>}
+      </div>
+
+      <div>
+        <label for={`${formId}-description`} class="mb-2 flex items-center gap-2 text-sm font-medium text-ink-900">
+          <span>Description</span>
+          <span class="admin-status-badge admin-status-badge-info">Required to publish</span>
+        </label>
+        <textarea
+          id={`${formId}-description`}
+          class="form-field min-h-28"
+          name="description"
+          aria-invalid={Boolean(errorFor("description")) ? "true" : undefined}
+        >{values.description}</textarea>
+        {errorFor("description") && <p class="admin-field-message admin-field-message-error">{errorFor("description")}</p>}
+      </div>
+
+      <div>
+        <label for={`${formId}-fileRef`} class="mb-2 flex items-center gap-2 text-sm font-medium text-ink-900">
+          <span>PDF file reference</span>
+          <span class="admin-status-badge admin-status-badge-info">Required to publish</span>
+        </label>
+        <input
+          id={`${formId}-fileRef`}
+          class="form-field"
+          type="text"
+          name="fileRef"
+          value={values.fileRef}
+          aria-invalid={Boolean(errorFor("fileRef")) ? "true" : undefined}
+        />
+        <p class="admin-field-help">
+          Use a site-root or http(s) PDF reference from the media whitelist. PDF documents are limited to 20MB.
+        </p>
+        {errorFor("fileRef") && <p class="admin-field-message admin-field-message-error">{errorFor("fileRef")}</p>}
+      </div>
+
+      <div>
+        <label for={`${formId}-visibility`} class="mb-2 block text-sm font-medium text-ink-900">
+          Visibility
+        </label>
+        <select
+          id={`${formId}-visibility`}
+          class="form-field"
+          name="visibility"
+          aria-invalid={Boolean(errorFor("visibility")) ? "true" : undefined}
+        >
+          {visibilityOptions.map((option) => (
+            <option value={option.value} selected={values.visibility === option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        {errorFor("visibility") && <p class="admin-field-message admin-field-message-error">{errorFor("visibility")}</p>}
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby={`${formId}-lead-form-title`} class="space-y-4 border-t border-ink-900/10 pt-5">
+    <div>
+      <h4 id={`${formId}-lead-form-title`} class="text-sm font-semibold text-ink-900">
+        Lead form
+      </h4>
+      <p class="mt-1 text-sm leading-6 text-ink-700">
+        Configure the public form visitors submit before receiving the download link.
+      </p>
+    </div>
+
+    <div class="grid gap-4">
+      <div>
+        <label for={`${formId}-leadFormSchema`} class="mb-2 flex items-center gap-2 text-sm font-medium text-ink-900">
+          <span>Lead form schema</span>
+          <span class="admin-status-badge admin-status-badge-info">Required to publish</span>
+        </label>
+        <select
+          id={`${formId}-leadFormSchema`}
+          class="form-field"
+          name="leadFormSchema"
+          aria-invalid={Boolean(errorFor("leadFormSchema")) ? "true" : undefined}
+        >
+          <option value="">Select schema</option>
+          {leadFormSchemaOptions.map((option) => (
+            <option value={option.value} selected={values.leadFormSchema === option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        <p class="admin-field-help">
+          Required fields: {requiredLeadFields.join(", ")}. Optional fields: {optionalLeadFields.join(", ")}.
+        </p>
+        {errorFor("leadFormSchema") && <p class="admin-field-message admin-field-message-error">{errorFor("leadFormSchema")}</p>}
+      </div>
+
+      <div>
+        <label for={`${formId}-leadFormTitle`} class="mb-2 flex items-center gap-2 text-sm font-medium text-ink-900">
+          <span>Form title</span>
+          <span class="admin-status-badge admin-status-badge-info">Required to publish</span>
+        </label>
+        <input
+          id={`${formId}-leadFormTitle`}
+          class="form-field"
+          type="text"
+          name="leadFormTitle"
+          value={values.leadFormTitle}
+          aria-invalid={Boolean(errorFor("leadFormTitle")) ? "true" : undefined}
+        />
+        {errorFor("leadFormTitle") && <p class="admin-field-message admin-field-message-error">{errorFor("leadFormTitle")}</p>}
+      </div>
+
+      <div>
+        <label for={`${formId}-leadFormDescription`} class="mb-2 block text-sm font-medium text-ink-900">
+          Form description
+        </label>
+        <textarea
+          id={`${formId}-leadFormDescription`}
+          class="form-field min-h-24"
+          name="leadFormDescription"
+          aria-invalid={Boolean(errorFor("leadFormDescription")) ? "true" : undefined}
+        >{values.leadFormDescription}</textarea>
+        {errorFor("leadFormDescription") && <p class="admin-field-message admin-field-message-error">{errorFor("leadFormDescription")}</p>}
+      </div>
+
+      <div>
+        <label for={`${formId}-leadFormSubmitLabel`} class="mb-2 flex items-center gap-2 text-sm font-medium text-ink-900">
+          <span>Submit button label</span>
+          <span class="admin-status-badge admin-status-badge-info">Required to publish</span>
+        </label>
+        <input
+          id={`${formId}-leadFormSubmitLabel`}
+          class="form-field"
+          type="text"
+          name="leadFormSubmitLabel"
+          value={values.leadFormSubmitLabel}
+          aria-invalid={Boolean(errorFor("leadFormSubmitLabel")) ? "true" : undefined}
+        />
+        {errorFor("leadFormSubmitLabel") && <p class="admin-field-message admin-field-message-error">{errorFor("leadFormSubmitLabel")}</p>}
+      </div>
+
+      <div>
+        <label for={`${formId}-leadFormPrivacyNote`} class="mb-2 flex items-center gap-2 text-sm font-medium text-ink-900">
+          <span>Privacy note</span>
+          <span class="admin-status-badge admin-status-badge-info">Required to publish</span>
+        </label>
+        <textarea
+          id={`${formId}-leadFormPrivacyNote`}
+          class="form-field min-h-20"
+          name="leadFormPrivacyNote"
+          aria-invalid={Boolean(errorFor("leadFormPrivacyNote")) ? "true" : undefined}
+        >{values.leadFormPrivacyNote}</textarea>
+        {errorFor("leadFormPrivacyNote") && <p class="admin-field-message admin-field-message-error">{errorFor("leadFormPrivacyNote")}</p>}
+      </div>
+    </div>
+  </section>
+
+  <div class="flex flex-col gap-3 border-t border-ink-900/10 pt-5 sm:flex-row sm:items-center">
+    <button type="submit" class="focus-ring admin-button-primary">
+      Save draft
+    </button>
+    <p class="text-sm leading-6 text-ink-700">
+      Draft saves stay in admin. Public resource cards change only after publish or hide.
+    </p>
+  </div>
+</form>

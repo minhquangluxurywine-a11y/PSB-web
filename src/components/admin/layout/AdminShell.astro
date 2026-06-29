@@ -1,0 +1,30 @@
+---
+import AdminLayout from "@layouts/AdminLayout.astro";
+import type { CurrentSession } from "@server/auth/session";
+import type { SessionWithRole } from "@server/auth/roles";
+import AdminSidebar from "./AdminSidebar.astro";
+import AdminTopbar from "./AdminTopbar.astro";
+
+interface Props {
+  session: SessionWithRole<CurrentSession>;
+  title: string;
+  currentPath: string;
+  description?: string;
+}
+
+const { session, title, currentPath, description } = Astro.props;
+const pageTitle = `${title} | PSB Admin`;
+---
+
+<AdminLayout title={pageTitle} description={description ?? "Không gian quản trị PSB"}>
+  <div class="admin-page-surface text-ink-900 lg:grid lg:grid-cols-[264px_minmax(0,1fr)]">
+    <AdminSidebar role={session.user.role} currentPath={currentPath} />
+
+    <div class="min-w-0">
+      <AdminTopbar session={session} title={title} />
+      <main id="admin-content" class="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8">
+        <slot />
+      </main>
+    </div>
+  </div>
+</AdminLayout>

@@ -1,0 +1,171 @@
+---
+import AdminEmptyState from "@components/admin/common/AdminEmptyState.astro";
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import AdminStatusBadge from "@components/admin/common/AdminStatusBadge.astro";
+import type {
+  DeleteMediaAssetResult,
+  MediaAssetListItem,
+  UpdateMediaAssetMetadataResult,
+} from "@server/media/media.types";
+import MediaAssetMetadataForm from "./MediaAssetMetadataForm.astro";
+import MediaDeletePanel from "./MediaDeletePanel.astro";
+
+interface Props {
+  items: MediaAssetListItem[];
+  page: number;
+  totalPages: number;
+  totalCount: number;
+  previousPageHref: string;
+  nextPageHref: string;
+  hasPreviousPage: boolean;
+  hasNextPage: boolean;
+  isFiltered: boolean;
+  resetHref: string;
+  updateResult?: UpdateMediaAssetMetadataResult;
+  deleteResult?: DeleteMediaAssetResult;
+}
+
+const {
+  items,
+  page,
+  totalPages,
+  totalCount,
+  previousPageHref,
+  nextPageHref,
+  hasPreviousPage,
+  hasNextPage,
+  isFiltered,
+  resetHref,
+  updateResult,
+  deleteResult,
+} = Astro.props as Props;
+
+function canRenderThumbnail(item: MediaAssetListItem) {
+  return item.mediaKind === "image" && item.reference.startsWith("/");
+}
+---
+
+<AdminPanel as="section" labelledBy="media-library-title" spacious>
+  <div class="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <div>
+      <h2 id="media-library-title" class="text-base font-semibold text-ink-900">
+        Media Library
+      </h2>
+      <p class="mt-1 text-sm leading-6 text-ink-700">
+        Sắp xếp mới nhất trước, 25 media mỗi trang.
+      </p>
+    </div>
+    <AdminStatusBadge variant="neutral">{totalCount} media</AdminStatusBadge>
+  </div>
+
+  {
+    updateResult?.success && (
+      <AdminInlineMessage variant="success" class="mb-4">
+        {updateResult.message}
+      </AdminInlineMessage>
+    )
+  }
+  {
+    deleteResult?.success && (
+      <AdminInlineMessage variant="success" class="mb-4">
+        {deleteResult.message}
+      </AdminInlineMessage>
+    )
+  }
+
+  {
+    items.length === 0 ? (
+      <AdminEmptyState>
+        {isFiltered ? (
+          <span>
+            Không có media phù hợp.{" "}
+            <a href={resetHref} class="font-semibold text-skyline-700 underline">
+              Reset bộ lọc
+            </a>
+          </span>
+        ) : (
+          "Chưa có media nào. Tải media đầu tiên ở form phía trên."
+        )}
+      </AdminEmptyState>
+    ) : (
+      <div class="overflow-x-auto" data-media-library-table>
+        <table class="min-w-full divide-y divide-ink-200 text-left text-sm">
+          <thead class="text-xs uppercase tracking-wide text-ink-500">
+            <tr>
+              <th scope="col" class="py-3 pr-4 font-semibold">Preview</th>
+              <th scope="col" class="px-4 py-3 font-semibold">Metadata</th>
+              <th scope="col" class="px-4 py-3 font-semibold">Path</th>
+              <th scope="col" class="px-4 py-3 font-semibold">Cập nhật</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-ink-100">
+            {items.map((item) => (
+              <tr>
+                <td class="py-4 pr-4 align-top">
+                  <div class="flex h-20 w-20 items-center justify-center overflow-hidden rounded-[8px] border border-ink-900/10 bg-honey-50 text-xs font-semibold uppercase text-ink-700">
+                    {canRenderThumbnail(item) ? (
+                      <img src={item.reference} alt={item.altText} class="h-full w-full object-cover" loading="lazy" />
+                    ) : (
+                      <span>{item.extension.replace(".", "")}</span>
+                    )}
+                  </div>
+                </td>
+                <td class="min-w-[24rem] px-4 py-4 align-top">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <p class="font-semibold text-ink-900">{item.label}</p>
+                    <AdminStatusBadge variant="info">
+                      {item.mediaKind === "document" ? "Tài liệu" : "Ảnh"}
+                    </AdminStatusBadge>
+                    <AdminStatusBadge variant="neutral">
+                      {item.extension.toUpperCase()}
+                    </AdminStatusBadge>
+                    <AdminStatusBadge variant="neutral">
+                      {item.byteSizeLabel}
+                    </AdminStatusBadge>
+                  </div>
+                  {item.originalFileName && (
+                    <p class="mt-1 text-xs text-ink-500">{item.originalFileName}</p>
+                  )}
+                  <div class="mt-4">
+                    <MediaAssetMetadataForm item={item} result={updateResult} />
+                  </div>
+                  <div class="mt-4">
+                    <MediaDeletePanel item={item} result={deleteResult} />
+                  </div>
+                </td>
+                <td class="min-w-[18rem] break-all px-4 py-4 align-top text-ink-700">
+                  <a class="focus-ring rounded-sm text-skyline-700 underline-offset-4 hover:underline" href={item.reference} target="_blank" rel="noreferrer">
+                    {item.reference}
+                  </a>
+                </td>
+                <td class="px-4 py-4 align-top text-ink-700">
+                  <span>{item.updatedAtLabel}</span>
+                  <span class="mt-1 block text-xs text-ink-500">{item.id}</span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )
+  }
+
+  {(hasPreviousPage || hasNextPage) && (
+    <nav class="mt-5 flex flex-col gap-3 border-t border-ink-900/10 pt-5 sm:flex-row sm:items-center sm:justify-between" aria-label="Media pages">
+      <p class="text-sm font-semibold text-ink-700">Trang {page}/{totalPages}</p>
+      <div class="flex flex-wrap gap-2">
+        {hasPreviousPage ? (
+          <a class="focus-ring admin-button-secondary" href={previousPageHref}>Trước</a>
+        ) : (
+          <span class="admin-button-secondary opacity-50" aria-disabled="true">Trước</span>
+        )}
+        {hasNextPage ? (
+          <a class="focus-ring admin-button-secondary" href={nextPageHref}>Sau</a>
+        ) : (
+          <span class="admin-button-secondary opacity-50" aria-disabled="true">Sau</span>
+        )}
+      </div>
+    </nav>
+  )}
+</AdminPanel>

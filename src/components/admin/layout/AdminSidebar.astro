@@ -1,0 +1,54 @@
+---
+import {
+  doesAdminRouteMatch,
+  getAdminNavItemsForRole,
+} from "@server/auth/permissions";
+import type { AdminRole } from "@server/auth/roles";
+
+interface Props {
+  role: AdminRole;
+  currentPath: string;
+}
+
+const { role, currentPath } = Astro.props;
+const navItems = getAdminNavItemsForRole(role);
+---
+
+<aside class="border-b border-[#e5dac3] bg-white lg:min-h-screen lg:border-b-0 lg:border-r">
+  <div class="flex min-h-16 items-center border-b border-[#e5dac3] px-4 sm:px-6 lg:h-16">
+    <a class="focus-ring rounded-md text-sm font-semibold text-ink-900" href="/admin">
+      PSB Admin
+    </a>
+  </div>
+
+  <nav
+    aria-label="Điều hướng quản trị"
+    class="flex gap-2 overflow-x-auto px-4 py-3 sm:px-6 lg:flex-col lg:overflow-visible lg:p-4"
+  >
+    {
+      navItems.map((item) => {
+        const isActive = doesAdminRouteMatch(
+          currentPath,
+          item.prefix,
+          item.match,
+        );
+        const className = [
+          "focus-ring inline-flex min-h-11 shrink-0 items-center rounded-md border px-3 py-2 text-sm font-medium transition lg:w-full",
+          isActive
+            ? "border-honey-200 bg-honey-100 text-ink-900"
+            : "border-transparent text-ink-700 hover:border-[#e5dac3] hover:bg-honey-50",
+        ].join(" ");
+
+        return (
+          <a
+            href={item.href}
+            class={className}
+            aria-current={isActive ? "page" : undefined}
+          >
+            {item.label}
+          </a>
+        );
+      })
+    }
+  </nav>
+</aside>

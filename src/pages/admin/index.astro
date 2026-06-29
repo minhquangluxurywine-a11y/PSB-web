@@ -1,0 +1,30 @@
+---
+import DashboardSummary from "@components/admin/dashboard/DashboardSummary.astro";
+import AdminShell from "@components/admin/layout/AdminShell.astro";
+import { requireRole } from "@server/auth/guards";
+import { ALL_ADMIN_ROLES, LEAD_ADMIN_ROLES } from "@server/auth/permissions";
+import {
+  getDashboardLeadMetricCounts,
+  getDashboardOverview,
+} from "@server/dashboard/dashboard.queries";
+
+export const prerender = false;
+
+const session = await requireRole(ALL_ADMIN_ROLES, Astro.request.headers);
+const canSeeLeadMetrics = (LEAD_ADMIN_ROLES as readonly string[]).includes(
+  session.user.role,
+);
+const leadMetricCounts = canSeeLeadMetrics
+  ? await getDashboardLeadMetricCounts()
+  : undefined;
+const overview = await getDashboardOverview(session.user.role, { leadMetricCounts });
+---
+
+<AdminShell
+  session={session}
+  title="Tổng quan"
+  currentPath={Astro.url.pathname}
+  description="Không gian quản trị PSB theo vai trò"
+>
+  <DashboardSummary overview={overview} />
+</AdminShell>

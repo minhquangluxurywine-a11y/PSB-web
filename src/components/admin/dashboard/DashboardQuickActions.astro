@@ -1,0 +1,42 @@
+---
+import AdminEmptyState from "@components/admin/common/AdminEmptyState.astro";
+import type { DashboardQuickAction } from "@server/dashboard/dashboard.types";
+
+interface Props {
+  actions: DashboardQuickAction[];
+}
+
+const { actions } = Astro.props;
+---
+
+<section aria-labelledby="dashboard-actions-title" class="space-y-3">
+  <div>
+    <p class="text-sm font-semibold text-skyline-700">Đi nhanh tới việc cần làm</p>
+    <h2 id="dashboard-actions-title" class="mt-1 text-lg font-semibold text-ink-900">
+      Thao tác nhanh
+    </h2>
+  </div>
+
+  {
+    actions.length > 0 ? (
+      <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        {actions.map((action) => (
+          <a
+            href={action.href}
+            class="focus-ring admin-panel admin-action-card"
+            aria-label={action.label}
+          >
+            <span class="block text-sm font-semibold text-ink-900">{action.label}</span>
+            <span class="mt-2 block text-sm leading-6 text-ink-700">
+              {action.description}
+            </span>
+          </a>
+        ))}
+      </div>
+    ) : (
+      <AdminEmptyState>
+        Chưa có thao tác nhanh phù hợp với vai trò hiện tại.
+      </AdminEmptyState>
+    )
+  }
+</section>

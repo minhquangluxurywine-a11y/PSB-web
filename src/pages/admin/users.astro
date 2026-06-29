@@ -1,0 +1,67 @@
+---
+import { actions, isInputError } from "astro:actions";
+
+import AdminShell from "@components/admin/layout/AdminShell.astro";
+import CreateUserForm from "@components/admin/users/CreateUserForm.astro";
+import UserAccountList from "@components/admin/users/UserAccountList.astro";
+import { requireRole } from "@server/auth/guards";
+import { ADMIN_ONLY_ROLES } from "@server/auth/permissions";
+import {
+  getDefaultCreateUserValues,
+  listUserAccounts,
+} from "@server/users/queries";
+
+export const prerender = false;
+
+const session = await requireRole(ADMIN_ONLY_ROLES, Astro.request.headers);
+const createResult = Astro.getActionResult(actions.users.createUser);
+const disableResult = Astro.getActionResult(actions.users.disableUser);
+const updateRoleResult = Astro.getActionResult(actions.users.updateUserRole);
+const createData = createResult?.data;
+const disableData = disableResult?.data;
+const updateRoleData = updateRoleResult?.data;
+const createInputErrors = isInputError(createResult?.error)
+  ? createResult.error.fields
+  : {};
+const createValues =
+  createData && !createData.success
+    ? createData.values
+    : getDefaultCreateUserValues();
+const createFieldErrors =
+  createData && !createData.success ? createData.fieldErrors : {};
+const createFormError =
+  createData && !createData.success ? createData.formError : undefined;
+const createSuccessMessage =
+  createData && createData.success ? createData.message : undefined;
+const accounts = await listUserAccounts();
+---
+
+<AdminShell session={session} title="Người dùng & phân quyền" currentPath={Astro.url.pathname}>
+  <div class="space-y-6">
+    <section class="max-w-3xl">
+      <p class="text-sm font-semibold text-skyline-700">Chỉ dành cho Admin</p>
+      <h2 class="mt-1 text-xl font-semibold text-ink-900">
+        Người dùng & phân quyền
+      </h2>
+      <p class="mt-2 text-sm leading-6 text-ink-700">
+        Tạo tài khoản nội bộ, kiểm soát vai trò cơ bản và vô hiệu hóa tài khoản
+        không còn được phép đăng nhập Admin Website.
+      </p>
+    </section>
+
+    <CreateUserForm
+      values={createValues}
+      fieldErrors={createFieldErrors}
+      inputErrors={createInputErrors}
+      formError={createFormError}
+      successMessage={createSuccessMessage}
+    />
+
+    <UserAccountList
+      accounts={accounts}
+      currentUserId={session.user.id}
+      disableResult={disableData}
+      updateRoleResult={updateRoleData}
+    />
+  </div>
+</AdminShell>

@@ -1,0 +1,212 @@
+---
+import { actions, isInputError } from "astro:actions";
+
+import AdminInlineMessage from "@components/admin/common/AdminInlineMessage.astro";
+import AdminPageHeader from "@components/admin/common/AdminPageHeader.astro";
+import AdminPanel from "@components/admin/common/AdminPanel.astro";
+import KnowledgeArticleForm from "@components/admin/knowledge/KnowledgeArticleForm.astro";
+import KnowledgeArticlePublishPanel from "@components/admin/knowledge/KnowledgeArticlePublishPanel.astro";
+import AdminShell from "@components/admin/layout/AdminShell.astro";
+import { requireRole } from "@server/auth/guards";
+import { CONTENT_ADMIN_ROLES } from "@server/auth/permissions";
+import {
+  getDefaultKnowledgeArticleDraftValues,
+  getKnowledgeArticleDraftById,
+  getKnowledgeCategoryOptions,
+} from "@server/knowledge/queries";
+import { getMediaPickerAssets } from "@server/media/queries";
+import type {
+  KnowledgeArticleDraftValues,
+  PublishKnowledgeArticleResult,
+  SaveKnowledgeArticleDraftResult,
+} from "@server/knowledge/knowledge.types";
+
+export const prerender = false;
+
+function formString(formData: FormData, field: string) {
+  return formData.has(field) ? String(formData.get(field)) : "";
+}
+
+function getSubmittedArticleValues(formData: FormData): KnowledgeArticleDraftValues {
+  const id = formString(formData, "id").trim() || undefined;
+
+  return {
+    id,
+    title: formString(formData, "title"),
+    slug: formString(formData, "slug"),
+    categoryId: formString(formData, "categoryId"),
+    excerpt: formString(formData, "excerpt"),
+    content: formString(formData, "content"),
+    featuredImageRef: formString(formData, "featuredImageRef"),
+    seoTitle: formString(formData, "seoTitle"),
+    metaDescription: formString(formData, "metaDescription"),
+    status: "draft",
+  };
+}
+
+const session = await requireRole(CONTENT_ADMIN_ROLES, Astro.request.headers);
+const mediaPickerItems = await getMediaPickerAssets({ mediaKind: "image", limit: 100 });
+const routeId = Astro.params.id ?? "new";
+const isCreateMode = routeId === "new";
+const submittedFormData =
+  Astro.request.method === "POST" ? await Astro.request.clone().formData() : null;
+const submittedAction = submittedFormData
+  ? formString(submittedFormData, "_knowledgeArticleAction")
+  : "";
+const submittedValues = submittedFormData && submittedAction === "save-draft"
+  ? getSubmittedArticleValues(submittedFormData)
+  : null;
+const saveActionResult = Astro.getActionResult(
+  actions.knowledge.saveKnowledgeArticleDraft,
+);
+const publishActionResult = Astro.getActionResult(
+  actions.knowledge.publishKnowledgeArticle,
+);
+const saveInputError = isInputError(saveActionResult?.error)
+  ? saveActionResult.error
+  : null;
+const saveInputErrors = saveInputError?.fields ?? {};
+const saveData = saveActionResult?.data;
+const publishInputError = isInputError(publishActionResult?.error)
+  ? publishActionResult.error
+  : null;
+const publishData = publishActionResult?.data;
+const existingArticle = isCreateMode
+  ? null
+  : await getKnowledgeArticleDraftById({ id: routeId });
+const includeCurrentArchivedCategory =
+  existingArticle?.categoryVisibility === "archived";
+const categoryOptions = (
+  await getKnowledgeCategoryOptions({
+    includeArchived: includeCurrentArchivedCategory,
+  })
+).filter(
+  (category) =>
+    category.visibility !== "archived" ||
+    category.id === existingArticle?.categoryId,
+);
+const saveDataForForm: SaveKnowledgeArticleDraftResult | undefined =
+  saveData && !saveData.success && submittedValues
+    ? { ...saveData, values: submittedValues }
+    : saveData;
+const actionFormError =
+  saveActionResult?.error && !saveInputError
+    ? "Cannot save knowledge article right now."
+    : undefined;
+const inputErrorResult: SaveKnowledgeArticleDraftResult | undefined =
+  submittedValues && saveInputError
+    ? {
+        success: false,
+        values: submittedValues,
+        formError: "Check the highlighted article fields.",
+      }
+    : undefined;
+const actionErrorResult: SaveKnowledgeArticleDraftResult | undefined =
+  submittedValues && actionFormError
+    ? {
+        success: false,
+        values: submittedValues,
+        formError: actionFormError,
+      }
+    : undefined;
+const effectiveSaveResult = saveDataForForm ?? inputErrorResult ?? actionErrorResult;
+const defaultValues = getDefaultKnowledgeArticleDraftValues();
+const values: KnowledgeArticleDraftValues = effectiveSaveResult
+  ? effectiveSaveResult.values
+  : existingArticle
+    ? existingArticle
+    : defaultValues;
+const formError =
+  effectiveSaveResult && !effectiveSaveResult.success
+    ? effectiveSaveResult.formError
+    : actionFormError;
+const successMessage = effectiveSaveResult?.success
+  ? effectiveSaveResult.message
+  : undefined;
+const publishActionFormError =
+  publishActionResult?.error && !publishInputError
+    ? "Cannot publish knowledge article right now."
+    : undefined;
+const publishInputErrorResult: PublishKnowledgeArticleResult | undefined =
+  publishInputError
+    ? {
+        success: false,
+        values: existingArticle ?? values,
+        formError: "Choose a saved article before publishing.",
+      }
+    : undefined;
+const publishActionErrorResult: PublishKnowledgeArticleResult | undefined =
+  publishActionFormError
+    ? {
+        success: false,
+        values: existingArticle ?? values,
+        formError: publishActionFormError,
+      }
+    : undefined;
+const effectivePublishResult =
+  publishData ?? publishInputErrorResult ?? publishActionErrorResult;
+const notFound = !isCreateMode && !existingArticle && !effectiveSaveResult;
+const pageTitle = isCreateMode ? "New knowledge article" : "Edit knowledge article";
+const canonicalEditHref = effectiveSaveResult?.success && effectiveSaveResult.values.id
+  ? `/admin/knowledge/${effectiveSaveResult.values.id}`
+  : undefined;
+---
+
+<AdminShell session={session} title="Knowledge" currentPath="/admin/knowledge">
+  <div class="space-y-6">
+    <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+      <AdminPageHeader
+        eyebrow="Knowledge"
+        title={pageTitle}
+        description="Save article draft content for the admin workflow."
+        level="h1"
+      />
+      <div class="flex flex-wrap gap-2">
+        <a href="/admin/knowledge" class="focus-ring admin-button-secondary">
+          Article list
+        </a>
+        <a href="/admin/knowledge/categories" class="focus-ring admin-button-secondary">
+          Manage categories
+        </a>
+      </div>
+    </div>
+
+    {
+      canonicalEditHref && isCreateMode && (
+        <AdminInlineMessage variant="success">
+          Draft saved. <a class="font-semibold underline" href={canonicalEditHref}>Open saved article</a>
+        </AdminInlineMessage>
+      )
+    }
+
+    {
+      notFound ? (
+        <AdminInlineMessage variant="danger">
+          Knowledge article was not found. <a class="font-semibold underline" href="/admin/knowledge">Back to list</a>
+        </AdminInlineMessage>
+      ) : (
+        <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_24rem] xl:items-start">
+          <AdminPanel as="section" labelledBy="knowledge-article-editor-title" spacious>
+            <KnowledgeArticleForm
+              values={values}
+              categoryOptions={categoryOptions}
+              title={isCreateMode ? "Create draft" : "Draft details"}
+              description="Required fields are saved as private draft content."
+              fieldErrors={effectiveSaveResult && !effectiveSaveResult.success ? effectiveSaveResult.fieldErrors : {}}
+              inputErrors={saveInputErrors}
+              formError={formError}
+              successMessage={successMessage}
+              startsDirty={Boolean(effectiveSaveResult && !effectiveSaveResult.success)}
+              mediaPickerItems={mediaPickerItems}
+            />
+          </AdminPanel>
+          <KnowledgeArticlePublishPanel
+            item={existingArticle}
+            publishResult={effectivePublishResult}
+            formError={publishActionFormError}
+          />
+        </div>
+      )
+    }
+  </div>
+</AdminShell>
